@@ -1,5 +1,7 @@
 import "@fontsource-variable/dm-sans/wght.css";
+import "@fontsource/instrument-serif/latin-400.css";
 import "./style.css";
+import "./aimee.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Aimée · Espace scolaire",

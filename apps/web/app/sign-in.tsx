@@ -9,7 +9,6 @@ import {
   Globe2,
   LockKeyhole,
   Mail,
-  MapPin,
 } from "lucide-react";
 import { roleNames } from "./ui";
 
@@ -45,23 +44,11 @@ export function SignIn({
   return (
     <main className="signIn">
       <div className="signInFrame">
-        <div className="signInScene">
-          <div className="schoolLockup">
-            <img src="/aimee-logo.jpg" alt="" width="54" height="54" />
-            <div>
-              <strong>Aimée</strong>
-              <span>{t("Groupe scolaire", "School group")}</span>
-            </div>
-          </div>
-          <div className="sceneCaption">
-            <div className="sceneTitle" aria-hidden="true">
-              {t("L’éveil aujourd’hui,", "School")}
-              <br />
-              <em>{t("la réussite demain.", "workspace.")}</em>
-            </div>
-            <span className="campusLocation">
-              <MapPin size={14} aria-hidden="true" /> Hippodrome, Bamako
-            </span>
+        <div className="schoolLockup">
+          <img src="/aimee-logo.jpg" alt="" width="86" height="70" />
+          <div>
+            <span>{t("Groupe scolaire", "School group")}</span>
+            <strong>Aimée</strong>
           </div>
         </div>
         <div className="signInPanel">
@@ -75,12 +62,6 @@ export function SignIn({
           </button>
           <div className="signInBody">
             <h1>{t("Connexion", "Sign in")}</h1>
-            <p className="signInIntro">
-              {t(
-                "Accédez à votre espace avec vos identifiants Aimée.",
-                "Use your Aimée credentials to access your workspace.",
-              )}
-            </p>
             {changed && (
               <p role="status" className="signInSuccess">
                 {t(
@@ -177,6 +158,12 @@ export function SignIn({
           </div>
         </div>
       </div>
+      <p className="signInMotto">
+        {t(
+          "L’éveil aujourd’hui, la réussite demain.",
+          "Learning today, thriving tomorrow.",
+        )}
+      </p>
     </main>
   );
 }

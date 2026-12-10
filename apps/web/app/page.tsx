@@ -13,9 +13,6 @@ import { NextIntlClientProvider } from "next-intl";
 import {
   KeyRound,
   ChevronDown,
-  ChevronRight,
-  PanelLeftClose,
-  PanelLeftOpen,
   Menu,
   Bell,
   Sun,
@@ -61,7 +58,6 @@ function App() {
     [year, setYear] = useState(""),
     [period, setPeriod] = useState(""),
     [child, setChild] = useState(""),
-    [collapse, fold] = useState(false),
     [mobile, setMobile] = useState(false),
     [profile, setProfile] = useState(false),
     [form, setForm] = useState<FormSpec | null>(null),
@@ -408,13 +404,7 @@ function App() {
       timeZone="Africa/Bamako"
     >
       <AppContext.Provider value={ctx}>
-        <div
-          className={
-            "appShell" +
-            (collapse ? " collapsed" : "") +
-            (mobile ? " mobileOpen" : "")
-          }
-        >
+        <div className={"appShell" + (mobile ? " mobileOpen" : "")}>
           {mobile && (
             <button
               className="scrim"
@@ -424,40 +414,16 @@ function App() {
           )}
           <aside>
             <Brand />
-            <div className="schoolBadge">
-              <div className="schoolIcon">
-                {!d.org.useOriginalLogo &&
-                d.files.some((f) => f.kind === "logo") ? (
-                  <img
-                    width="25"
-                    alt=""
-                    src={
-                      "/api/v1/files/" +
-                      d.files.find((f) => f.kind === "logo")!.id
-                    }
-                  />
-                ) : (
-                  <img width="25" alt="" src="/aimee-logo.jpg" />
-                )}
-              </div>
-              <div>
-                <b>{d.org.name}</b>
-                <small>{d.org.address}</small>
-              </div>
-            </div>
-            <nav>
-              <label>{t("ESPACE SCOLAIRE", "SCHOOL WORKSPACE")}</label>
-              {nav(["dashboard", "students", "classes", "staff"])}
-              {can("schedule", user.role) && (
-                <label>{t("PÉDAGOGIE", "ACADEMICS")}</label>
-              )}
-              {nav(["education", "schedule", "attendance", "homework"])}
-              <label>
-                {["parent", "student"].includes(user.role)
-                  ? t("VIE SCOLAIRE", "SCHOOL LIFE")
-                  : t("GESTION", "MANAGEMENT")}
-              </label>
+            <nav aria-label={t("Navigation principale", "Main navigation")}>
               {nav([
+                "dashboard",
+                "students",
+                "classes",
+                "staff",
+                "education",
+                "schedule",
+                "attendance",
+                "homework",
                 "familyFees",
                 "finance",
                 "documents",
@@ -479,17 +445,6 @@ function App() {
             <header>
               <div className="headerLeft">
                 <button
-                  className="iconBtn menuDesk"
-                  aria-label={t("Réduire le menu", "Toggle menu")}
-                  onClick={() => fold(!collapse)}
-                >
-                  {collapse ? (
-                    <PanelLeftOpen size={18} />
-                  ) : (
-                    <PanelLeftClose size={18} />
-                  )}
-                </button>
-                <button
                   className="iconBtn menuMobile"
                   aria-label="Menu"
                   onClick={() => openOverlay("menu")}
@@ -502,10 +457,7 @@ function App() {
                     {t("Retour", "Back")}
                   </button>
                 )}
-                <span className="crumb">
-                  {t("Espace scolaire", "School workspace")}{" "}
-                  <ChevronRight size={12} /> <b>{title}</b>
-                </span>
+                <span className="mobileWordmark">Aimée</span>
               </div>
               <div className="headerRight">
                 <button
@@ -575,7 +527,10 @@ function App() {
                     className="iconBtn"
                     aria-label={t("Masquer le rappel", "Dismiss reminder")}
                     onClick={() => {
-                      sessionStorage.setItem("aimee-password-reminder", user.id);
+                      sessionStorage.setItem(
+                        "aimee-password-reminder",
+                        user.id,
+                      );
                       dismissReminder(true);
                     }}
                   >
@@ -585,18 +540,6 @@ function App() {
               )}
               <div className="pageHeading">
                 <div className="pageTitle">
-                  <div className="sectionKicker">
-                    <i />
-                    {[
-                      "admin",
-                      "director",
-                      "secretary",
-                      "accountant",
-                      "supervisor",
-                    ].includes(user.role)
-                      ? t("ADMINISTRATION", "ADMINISTRATION")
-                      : roleNames[user.role][en ? 1 : 0].toUpperCase()}
-                  </div>
                   <h1>{title}</h1>
                 </div>
                 <div className="actions">
@@ -619,7 +562,8 @@ function App() {
                     <ChevronDown size={13} />
                   </label>
                   {section === "dashboard" &&
-                    ["admin", "director", "secretary"].includes(user.role) && (
+                    ["admin", "director", "secretary"].includes(user.role) &&
+                    !d.user.directionScope && (
                       <button className="primary" onClick={enroll}>
                         <Plus size={16} />
                         {t("Inscrire un élève", "Enrol student")}

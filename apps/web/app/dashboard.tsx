@@ -13,7 +13,10 @@ import {
   ArrowUpRight,
   Users,
   CalendarDays,
-  MapPin,
+  Sprout,
+  Flower2,
+  BookOpen,
+  Compass,
   ClipboardCheck,
   Wallet,
   School,
@@ -88,19 +91,13 @@ export function Dashboard() {
   ] as const;
   const cycles = ["Crèche", "Maternelle", "Primaire", "Collège"].map(
     (label, i) => ({
-      label: en ? ["Preschool", "Primary", "Middle school"][i] : label,
-      color: ["#086b51", "#edb84f", "#95c7b0"][i],
+      label: en
+        ? ["Nursery", "Preschool", "Primary", "Middle school"][i]
+        : label,
+      icon: [Sprout, Flower2, BookOpen, Compass][i],
       n: students.filter((e) => e.classroom.level.cycle === label).length,
     }),
   );
-  let at = 0;
-  const gradient = cycles
-    .map((c) => {
-      const from = at;
-      at += (c.n / (students.length || 1)) * 100;
-      return c.color + " " + from + "% " + at + "%";
-    })
-    .join(",");
   const end = p ? Math.min(Date.parse(p.end), Date.now()) : Date.now();
   const chart = Array.from({ length: weeks }, (_, i) => {
     const day = new Date(end - (weeks - i - 1) * 7 * 864e5);
@@ -119,37 +116,41 @@ export function Dashboard() {
     family = ["parent", "student"].includes(role);
   return (
     <>
-      <div className="welcome">
+      <section className="welcome">
         <div className="heroText">
-          <span className="heroLocation">
-            <MapPin size={13} /> HIPPODROME · BAMAKO
-          </span>
           <h2>
-            {t("Bonjour", "Welcome")}, {d.user.name.split(" ")[0]}
-            <span>.</span>
+            {t("Bonjour", "Welcome")}, {d.user.name.split(" ")[0]}.
           </h2>
           <p>
-            {family
-              ? t(
-                  "Retrouvez votre suivi scolaire en un coup d’œil.",
-                  "Your school updates at a glance.",
-                )
-              : t(
-                  "Voici l’essentiel de votre établissement aujourd’hui.",
-                  "Your school at a glance today.",
-                )}
+            {new Intl.DateTimeFormat(en ? "en-GB" : "fr-FR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              timeZone: "Africa/Bamako",
+            }).format(new Date())}
           </p>
         </div>
-        <div
-          className="heroImage"
-          role="img"
-          aria-label={t(
-            "Illustration d’une cour d’école",
-            "Illustrative school courtyard",
-          )}
-        />
-      </div>
+        <div className="welcomeMark" aria-hidden="true">
+          <Sprout />
+        </div>
+      </section>
 
+      {["admin", "director", "secretary"].includes(role) && (
+        <section className="cycleSection">
+          <h2>{t("Répartition par cycle", "Students by cycle")}</h2>
+          <div className="cycleCards">
+            {cycles.map(({ label, icon: Icon, n }) => (
+              <div className="cycleCard" key={label}>
+                <span className="cycleIcon">
+                  <Icon size={23} strokeWidth={1.5} />
+                </span>
+                <span>{label}</span>
+                <strong>{n}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {["teacher", "student", "parent"].includes(role) && (
         <div className="portalGrid">
           {[
@@ -219,10 +220,6 @@ export function Dashboard() {
       )}
       <div className="sectionHeading">
         <h2>{t("Vue d’ensemble", "Overview")}</h2>
-        <small className="live">
-          <i />
-          {t("Données à jour", "Up to date")}
-        </small>
       </div>
       <div className="metrics">
         {metrics
@@ -232,7 +229,11 @@ export function Dashboard() {
               !(role === "parent" && m.page === "attendance"),
           )
           .map((m) => (
-            <button key={m.page} className="metric" onClick={() => go(m.page)}>
+            <button
+              key={m.label}
+              className={m.page === "finance" ? "metric metricMoney" : "metric"}
+              onClick={() => go(m.page)}
+            >
               <div className="metricTop">
                 <span className={"metricIcon " + m.color}>
                   <m.icon size={20} />
@@ -348,43 +349,6 @@ export function Dashboard() {
                   />
                 </AreaChart>
               </ResponsiveContainer>
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panelHead">
-              <div>
-                <h3>{t("Répartition par cycle", "Students by cycle")}</h3>
-                <small>
-                  {t(
-                    "Élèves inscrits cette année",
-                    "Students enrolled this year",
-                  )}
-                </small>
-              </div>
-            </div>
-            <div className="cycleBody">
-              <div
-                className="ring"
-                style={{
-                  background: students.length
-                    ? "conic-gradient(" + gradient + ")"
-                    : "#ddd",
-                }}
-              >
-                <div>
-                  <strong>{students.length}</strong>
-                  <small>{t("élèves", "students")}</small>
-                </div>
-              </div>
-              <div className="legend">
-                {cycles.map((c) => (
-                  <div key={c.label}>
-                    <i style={{ background: c.color }} />
-                    {c.label}
-                    <b>{c.n}</b>
-                  </div>
-                ))}
-              </div>
             </div>
           </section>
         </div>

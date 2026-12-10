@@ -11,7 +11,7 @@ let url;
 try {
   url = new URL(process.env.DATABASE_URL);
 } catch {
-  throw Error("DATABASE_URL doit contenir l’URI PostgreSQL du Session pooler.");
+  throw Error("DATABASE_URL doit contenir l’URI de la base PostgreSQL dédiée à Aimée.");
 }
 if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.password)
   throw Error("Adresse PostgreSQL incomplète.");

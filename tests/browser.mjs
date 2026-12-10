@@ -1,0 +1,405 @@
+import { chromium } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  headless: true,
+});
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+const nav = (name) =>
+  page.locator("nav").getByRole("button", { name, exact: true }).click();
+const button = (name) => page.getByRole("button", { name, exact: true });
+async function switchRole(role) {
+  await page.locator(".profile").click();
+  await button("Changer de compte").click();
+  await page.locator(".signInDemo summary").click();
+  await page
+    .locator(".demoList")
+    .getByRole("button", { name: role, exact: true })
+    .click();
+  await page.locator(".welcome").waitFor();
+}
+async function confirm() {
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("button", { name: "Confirmer", exact: true }).click();
+  await modal.waitFor({ state: "hidden", timeout: 15000 });
+}
+try {
+  await page.goto("http://127.0.0.1:3102");
+  await page.getByText("Évolution des inscriptions").waitFor();
+  console.log("Dashboard rendered");
+  const workspace = await (
+    await page.request.get("http://127.0.0.1:3102/api/v1/workspace")
+  ).json();
+  const enrolment = workspace.enrollments[0].id;
+  const paymentId = workspace.invoices.flatMap((invoice) => invoice.payments)[0]
+    .id;
+  const disabled = await page.request.get(
+    "http://127.0.0.1:3102/api/v1/documents/card/" + enrolment,
+  );
+  assert.equal(disabled.status(), 404);
+  await nav("Paramètres");
+  await button("Configurer la carte scolaire").click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Mode", { exact: true })
+    .selectOption("individual");
+  await confirm();
+  const documents = {
+    certificate: "documents/certificate/" + enrolment,
+    card: "documents/card/" + enrolment,
+    receipt: "documents/receipt/" + paymentId,
+    class: "print/class",
+    attendance: "print/attendance",
+    finance: "print/finance",
+    timetable: "print/timetable",
+  };
+  for (const [kind, path] of Object.entries(documents)) {
+    const download = await page.request.get(
+      "http://127.0.0.1:3102/api/v1/" + path,
+    );
+    assert.equal(download.status(), 200, kind);
+    const bytes = await download.body();
+    const pdf = bytes.toString("latin1");
+    assert.match(pdf, /\/Subtype \/Image/, kind);
+    const pages = pdf.match(/\/Type \/Page\b/g)?.length;
+    if (["certificate", "card", "receipt"].includes(kind))
+      assert.equal(pages, 1, kind);
+    if (kind === "class") assert.ok(pages > 1);
+    if (process.env.DOCUMENT_PREVIEW_DIR) {
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(
+        process.env.DOCUMENT_PREVIEW_DIR + "/" + kind + ".pdf",
+        bytes,
+      );
+    }
+  }
+  await nav("Classes");
+  await button("Créer une classe").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nom", { exact: true }).fill("Classe temporaire");
+  await dialog.getByLabel("Niveau").selectOption({ index: 1 });
+  await confirm();
+  let classRow = page.getByRole("row").filter({ hasText: "Classe temporaire" });
+  await classRow.getByRole("button", { name: "Modifier" }).click();
+  assert.equal(
+    await dialog.getByLabel("Nom", { exact: true }).inputValue(),
+    "Classe temporaire",
+  );
+  await dialog.getByLabel("Nom", { exact: true }).fill("Classe renommée");
+  await confirm();
+  classRow = page.getByRole("row").filter({ hasText: "Classe renommée" });
+  await classRow.getByRole("button", { name: "Supprimer" }).click();
+  await page.keyboard.press("Escape");
+  await classRow.getByRole("button", { name: "Supprimer" }).click();
+  await confirm();
+  assert.equal(await classRow.count(), 0);
+  await nav("Paramètres");
+  await button("Déposer un fichier").click();
+  await dialog.getByLabel("Titre", { exact: true }).fill("Logo de recette");
+  await dialog
+    .locator("input[type=file]")
+    .setInputFiles("apps/web/public/aimee-logo.jpg");
+  await confirm();
+  assert.match(await page.locator(".brand img").getAttribute("src"), /files/);
+  await button("Rétablir le logo d’origine").click();
+  await confirm();
+  assert.equal(
+    await page.locator(".brand img").getAttribute("src"),
+    "/aimee-logo.jpg",
+  );
+  await nav("Utilisateurs");
+  await button("Créer un compte").click();
+  await dialog.getByLabel("Nom complet").fill("Utilisateur du parcours");
+  await dialog
+    .getByLabel("Email", { exact: true })
+    .fill(randomUUID() + "@example.invalid");
+  await dialog.getByLabel("Rôle", { exact: true }).selectOption("supervisor");
+  await dialog.getByLabel("Mot de passe initial").fill(randomUUID());
+  await confirm();
+  const testAccount = page
+    .getByRole("row")
+    .filter({ hasText: "Utilisateur du parcours" });
+  await testAccount.getByRole("button", { name: "Modifier" }).click();
+  await dialog.getByLabel("Nom complet").fill("Compte temporaire à retirer");
+  await confirm();
+  await page.getByRole("searchbox").fill("temporaire à retirer");
+  const changedAccount = page
+    .getByRole("row")
+    .filter({ hasText: "Compte temporaire à retirer" });
+  await changedAccount.getByRole("button", { name: "Supprimer" }).click();
+  await confirm();
+  assert.equal(await changedAccount.count(), 0);
+  console.log(
+    "Class editing and deletion, logo restoration, user search and deletion passed",
+  );
+  // Exercise a newly issued password through the public login, including an existing session on reload.
+  const email = randomUUID() + "@example.invalid";
+  const password = randomUUID();
+  const replacement = randomUUID();
+  const newUser = await page.request.post(
+    "http://127.0.0.1:3102/api/v1/users",
+    {
+      headers: { "x-aimee-request": "1" },
+      data: { name: "Compte de recette", role: "secretary", email, password },
+    },
+  );
+  assert.ok(newUser.ok());
+  await page.locator(".profile").click();
+  await button("Changer de compte").click();
+  await page.locator("#login-email").waitFor();
+  if (process.env.LOGIN_PREVIEW_DIR) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: process.env.LOGIN_PREVIEW_DIR + "/connexion-ordinateur.png",
+      animations: "disabled",
+    });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(
+    await page
+      .locator(".signInBody")
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+  );
+  if (process.env.LOGIN_PREVIEW_DIR)
+    await page.screenshot({
+      path: process.env.LOGIN_PREVIEW_DIR + "/connexion-mobile.png",
+    });
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.locator("#login-password").fill(password);
+  await button("Afficher le mot de passe").click();
+  assert.equal(
+    await page.locator("#login-password").getAttribute("type"),
+    "text",
+  );
+  await button("Se connecter").click();
+  await page.locator(".welcome").waitFor();
+  await button("Masquer le rappel").click();
+  await page.reload();
+  await page.locator(".welcome").waitFor();
+  assert.equal(await page.locator(".passwordReminder").count(), 0);
+  await page.locator(".profile").click();
+  await button("Changer le mot de passe").click();
+  const passwordForm = page.getByRole("dialog");
+  await passwordForm.getByLabel("Mot de passe actuel").fill("incorrect");
+  await passwordForm
+    .getByLabel("Nouveau mot de passe", { exact: false })
+    .fill(replacement);
+  await passwordForm.getByRole("button", { name: "Confirmer" }).click();
+  await passwordForm.getByRole("alert").waitFor();
+  await passwordForm.getByLabel("Mot de passe actuel").fill(password);
+  await confirm();
+  await page.locator(".signInSuccess").waitFor();
+  await page.getByLabel("Adresse e-mail").fill(email);
+  await page.locator("#login-password").fill(replacement);
+  await button("Se connecter").click();
+  await page.locator(".welcome").waitFor();
+  assert.equal(await page.locator(".passwordReminder").count(), 0);
+  assert.equal(
+    (
+      await (
+        await page.request.get("http://127.0.0.1:3102/api/v1/auth/me")
+      ).json()
+    ).mustChange,
+    false,
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  console.log(
+    "Initial password, dismissible reminder, optional change and mobile login passed",
+  );
+  await switchRole("Secrétariat");
+  await button("Inscrire un élève").click();
+  let modal = page.getByRole("dialog");
+  await modal.getByLabel("Prénom").fill("Lina");
+  await modal.getByLabel("Nom", { exact: true }).fill("Parcours");
+  await modal.getByLabel("Date de naissance").fill("2022-03-02");
+  await modal
+    .getByLabel("Classe", { exact: true })
+    .selectOption({ label: "Petite section A" });
+  await modal
+    .getByLabel("Parent associé", { exact: false })
+    .selectOption({ label: "Assa Coulibaly" });
+  await confirm();
+  await nav("Élèves");
+  await page.getByPlaceholder("Nom ou matricule…").fill("Parcours");
+  await page.getByRole("row").filter({ hasText: "Lina Parcours" }).waitFor();
+  await switchRole("Enseignant");
+  await nav("Évaluations");
+  await button("Nouvelle évaluation").click();
+  modal = page.getByRole("dialog");
+  await modal.getByLabel("Intitulé").fill("Compétences du langage");
+  await modal
+    .getByLabel("Affectation")
+    .selectOption({ label: "Éveil · Petite section A" });
+  await modal.getByLabel("Période").selectOption({ index: 1 });
+  await confirm();
+  let row = page.getByRole("row").filter({ hasText: "Compétences du langage" });
+  await row.getByText("Saisir").click();
+  modal = page.getByRole("dialog");
+  await modal
+    .getByLabel("Élève", { exact: true })
+    .selectOption({ label: "Lina Parcours · Petite section A" });
+  await modal.getByLabel("État", { exact: true }).selectOption("competency");
+  await modal
+    .getByLabel("Appréciation / compétence", { exact: false })
+    .fill("Acquis");
+  await confirm();
+  await row.getByText("Soumettre").click();
+  await confirm();
+  await switchRole("Direction");
+  await nav("Évaluations");
+  row = page
+    .getByRole("row")
+    .filter({ hasText: "Compétences du langage" })
+    .first();
+  await row.getByText("Valider").click();
+  await confirm();
+  await row.getByText("Publier").click();
+  await confirm();
+  const sharedTab = await context.newPage();
+  await sharedTab.goto("http://127.0.0.1:3102/#finance");
+  await sharedTab
+    .getByRole("heading", { name: "Finances", exact: true, level: 1 })
+    .waitFor();
+  await switchRole("Parent");
+  await sharedTab.locator(".welcome").waitFor();
+  await sharedTab
+    .locator("nav")
+    .getByRole("button", { name: "Frais de mes enfants", exact: true })
+    .waitFor();
+  assert.equal(
+    await sharedTab
+      .locator("nav")
+      .getByRole("button", { name: "Finances", exact: true })
+      .count(),
+    0,
+  );
+  await sharedTab.close();
+  const familyNav = page.locator("nav");
+  assert.equal(
+    await familyNav
+      .getByRole("button", { name: "Finances", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page.getByText("Recettes encaissées", { exact: true }).count(),
+    0,
+  );
+  await nav("Frais de mes enfants");
+  await page
+    .getByRole("heading", { name: "Factures de mes enfants" })
+    .waitFor();
+  for (const label of ["Dépenses", "Salaires", "Encaisser", "Justificatifs"]) {
+    assert.equal(await page.getByText(label, { exact: true }).count(), 0);
+  }
+  await page.goto("http://127.0.0.1:3102/#finance");
+  await page.reload();
+  await page
+    .getByRole("heading", { name: "Tableau de bord", exact: true })
+    .waitFor();
+
+  await page
+    .locator(".filterGroup select")
+    .selectOption({ label: "Lina Parcours" });
+  await nav("Documents");
+  const report = page
+    .getByRole("row")
+    .filter({ hasText: "Lina Parcours" })
+    .filter({ hasText: "Télécharger" });
+  const url = await report.getByRole("link").getAttribute("href");
+  const pdf = await page.request.get("http://127.0.0.1:3102" + url);
+  const reportBytes = await pdf.body();
+  assert.equal(reportBytes.subarray(0, 4).toString(), "%PDF");
+  assert.match(reportBytes.toString("latin1"), /\/Subtype \/Image/);
+  if (process.env.REPORT_PREVIEW_FILE)
+    await (
+      await import("node:fs/promises")
+    ).writeFile(process.env.REPORT_PREVIEW_FILE, reportBytes);
+  console.log("Secretary → teacher → director → parent PDF passed");
+  await switchRole("Comptabilité");
+  await nav("Finances");
+  await button("Encaisser").first().click();
+  modal = page.getByRole("dialog");
+  await modal.getByLabel("Montant XOF").fill("100");
+  await modal.getByLabel("Mode de paiement").selectOption("Wave");
+  await confirm();
+  const receipt = await page
+    .getByRole("link", { name: "Reçu", exact: true })
+    .first()
+    .getAttribute("href");
+  const payment = await page.request.get("http://127.0.0.1:3102" + receipt);
+  assert.equal((await payment.body()).subarray(0, 4).toString(), "%PDF");
+  console.log("Cashier → payment → receipt PDF passed");
+  let sectionsChecked = 0;
+  for (const role of [
+    "Super administrateur",
+    "Direction",
+    "Secrétariat",
+    "Comptabilité",
+    "Surveillance",
+    "Enseignant",
+    "Parent",
+    "Élève",
+  ]) {
+    await switchRole(role);
+    const titles = await page
+      .locator("nav button")
+      .evaluateAll((items) => items.map((button) => button.title));
+    assert.ok(titles.length > 0);
+    for (const title of titles) {
+      await nav(title);
+      await page
+        .getByRole("heading", { name: title, exact: true, level: 1 })
+        .waitFor();
+      sectionsChecked++;
+    }
+  }
+  console.log(sectionsChecked + " role-specific navigation entries opened");
+  await nav("Tableau de bord");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const logo = page.locator("aside .brand img");
+  assert.ok(await logo.isVisible());
+  assert.ok(
+    await logo.evaluate((image) => image.complete && image.naturalWidth > 0),
+  );
+  await nav("Devoirs");
+  await page.getByRole("heading", { level: 1, name: "Devoirs" }).waitFor();
+  await button("Menu").click();
+  await nav("Documents");
+  await button("Retour").click();
+  await page.getByRole("heading", { level: 1, name: "Devoirs" }).waitFor();
+  await page.goBack();
+  await page.locator(".welcome").waitFor();
+  await page.goForward();
+  await page.getByRole("heading", { level: 1, name: "Devoirs" }).waitFor();
+  await button("Menu").click();
+  await page.goBack();
+  await page.locator(".appShell:not(.mobileOpen)").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  await page.locator(".profile").click();
+  await button("English").click();
+  await page.getByRole("heading", { level: 1, name: "Homework" }).waitFor();
+  await button("Dark mode").click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  assert.deepEqual(errors, []);
+  console.log("Student mobile, language and theme passed");
+} catch (e) {
+  console.error((await page.locator("body").innerText()).slice(-2500));
+  throw e;
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,8 @@
+.next
+dist
+.pgdata
+node_modules
+package-lock.json
+*.webp
+*.tsbuildinfo
+.turbo

@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: aimee
+      POSTGRES_USER: aimee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aimee -d aimee"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://aimee:${POSTGRES_PASSWORD}@db:5432/aimee
+      DEMO_MODE: "false"
+    command:
+      [
+        "sh",
+        "-c",
+        "node scripts/migrate.mjs && exec node apps/api/dist/apps/api/src/main.js",
+      ]
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on: [api]
+    environment:
+      API_ORIGIN: http://api:3001
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  data: {}

@@ -1,0 +1,1458 @@
+"use client";
+import type { Workspace } from "../../../packages/types/view";
+import { schoolDefaults } from "../../../packages/types/school-defaults";
+import { denied } from "../../../packages/types/permissions";
+import { useState } from "react";
+import {
+  Plus,
+  Download,
+  ArrowRight,
+  Search,
+  Mail,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import {
+  useSchool,
+  Field,
+  Choice,
+  Table,
+  Pill,
+  Avatar,
+  Section,
+  roleNames,
+  sections,
+} from "./ui";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./net";
+export function Modules({ section: s }: { section: Section }) {
+  const { d, t, en, money, form, act, go, period } = useSchool(),
+    role = d.user.role;
+  const [q, search] = useState(""),
+    [cl, setCl] = useState(""),
+    [page, setPage] = useState(1),
+    [sort, setSort] = useState("asc");
+  const admin = role === "admin",
+    dir = admin || role === "director",
+    office = dir || role === "secretary",
+    teach = dir || role === "teacher",
+    cash = admin || role === "accountant";
+  const opts = (a: { id: string; name: string }[]): Choice[] =>
+    a.map((x) => [x.id, x.name]);
+  const students = d.enrollments.map((e) => ({
+    id: e.id,
+    name:
+      e.student.firstName + " " + e.student.lastName + " · " + e.classroom.name,
+  }));
+  const who = (id: string) => students.find((e) => e.id === id)?.name || "—";
+  const as = d.assignments.map((a) => ({
+    id: a.id,
+    name:
+      a.subject +
+      " · " +
+      (d.classes.find((c) => c.id === a.classId)?.name || ""),
+  }));
+  const aName = (id: string) => as.find((a) => a.id === id)?.name || "—";
+  const sel = (
+    name: string,
+    label: string,
+    options: Choice[],
+    optional = false,
+  ): Field => ({ name, label, options, optional });
+  const input = (
+    name: string,
+    label: string,
+    type = "text",
+    optional = false,
+    initial?: string,
+  ): Field => ({ name, label, type, optional, initial });
+  const student = sel("enrollmentId", t("Élève", "Student"), opts(students)),
+    assign = sel("assignmentId", t("Affectation", "Assignment"), opts(as)),
+    cls = sel("classId", t("Classe", "Class"), opts(d.classes)),
+    per = sel("periodId", t("Période", "Period"), opts(d.year.periods));
+  const status: Record<string, string> = {
+    draft: t("Brouillon", "Draft"),
+    submitted: t("Soumise", "Submitted"),
+    validated: t("Validée", "Validated"),
+    published: t("Publiée", "Published"),
+    present: t("Présent", "Present"),
+    absent: t("Absent", "Absent"),
+    late: t("Retard", "Late"),
+  };
+  const actBtn = (
+    title: string,
+    path: string,
+    fields: Field[],
+    defaults: Record<string, unknown> = {},
+    compact = false,
+  ) =>
+    d.user.directionScope ? null : (
+      <button
+        className={compact ? "textBtn" : "primary"}
+        onClick={() => form({ title, path, fields, defaults })}
+      >
+        {!compact && <Plus size={16} />} {title}
+      </button>
+    );
+  const pdf = (kind: string, id: string, label: string) => (
+    <a className="textBtn" href={"/api/v1/documents/" + kind + "/" + id}>
+      <Download size={14} />
+      {label}
+    </a>
+  );
+  const exp = (kind: string, fmt: string) =>
+    denied(d.restrictions, role, "export") ? null : (
+      <a
+        className="softBtn"
+        href={
+          "/api/v1/documents/export/" +
+          kind +
+          "?format=" +
+          fmt +
+          "&year=" +
+          d.year.id +
+          "&class=" +
+          cl +
+          "&period=" +
+          period
+        }
+      >
+        <Download size={14} />
+        {fmt.toUpperCase()}
+      </a>
+    );
+  const table = (h: string[], r: React.ReactNode[][]) => (
+    <Table headers={h} rows={r} />
+  );
+  const date = (s: string) => s.slice(0, 10);
+  const title = sections.find((v) => v[0] === s)![en ? 2 : 1];
+  const panel = (
+    heading: string,
+    node: React.ReactNode,
+    buttons?: React.ReactNode,
+  ) => (
+    <section className="panel modulePanel">
+      <div className="panelHead">
+        <h3>{heading}</h3>
+        <div className="actions">{buttons}</div>
+      </div>
+      {node}
+    </section>
+  );
+  const pageData = useQuery({
+    queryKey: [
+      "students",
+      d.user.id,
+      d.year.id,
+      q,
+      cl,
+      page,
+      sort,
+      d.enrollments.length,
+    ],
+    queryFn: () =>
+      api<{
+        items: {
+          id: string;
+          student: {
+            id: string;
+            matricule: string;
+            firstName: string;
+            lastName: string;
+          };
+          classroom: { name: string };
+        }[];
+        total: number;
+      }>(
+        "students?" +
+          new URLSearchParams({
+            year: d.year.id,
+            q,
+            class: cl,
+            page: String(page),
+            size: "12",
+            sort,
+          }),
+      ),
+    enabled: s === "students",
+  });
+  const enroll = actBtn(
+    t("Inscrire un élève", "Enrol student"),
+    "enrollments",
+    [
+      input("firstName", t("Prénom", "First name")),
+      input("lastName", t("Nom", "Last name")),
+      input("birthDate", t("Date de naissance", "Date of birth"), "date"),
+      cls,
+      sel(
+        "sex",
+        t("Sexe", "Sex"),
+        [
+          ["F", "F"],
+          ["M", "M"],
+        ],
+        true,
+      ),
+      input("address", t("Adresse du domicile", "Home address"), "text", true),
+      input("postalCode", t("Code postal", "Postal code"), "text", true),
+      input("city", t("Ville", "City"), "text", true),
+      sel(
+        "parentId",
+        t("Parent associé", "Linked parent"),
+        opts(d.guardians),
+        true,
+      ),
+      input("contact", t("Téléphone", "Phone"), "tel", true),
+    ],
+  );
+  if (s === "students")
+    return panel(
+      title,
+      <>
+        <div className="filters">
+          <label>
+            <Search size={16} />
+            <input
+              aria-label={t("Recherche", "Search")}
+              value={q}
+              onChange={(e) => {
+                search(e.target.value);
+                setPage(1);
+              }}
+              placeholder={t("Nom ou matricule…", "Name or student ID…")}
+            />
+          </label>
+          <select
+            aria-label="Classe"
+            value={cl}
+            onChange={(e) => {
+              setCl(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">{t("Toutes les classes", "All classes")}</option>
+            {d.classes.map((c) => (
+              <option value={c.id} key={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="softBtn"
+            onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
+          >
+            {sort === "asc" ? "A → Z" : "Z → A"}
+          </button>
+        </div>
+        {pageData.isError ? (
+          <button className="softBtn" onClick={() => pageData.refetch()}>
+            {t("Réessayer", "Retry")}
+          </button>
+        ) : (
+          table(
+            [
+              t("Élève", "Student"),
+              t("Matricule", "Student ID"),
+              t("Classe", "Class"),
+              t("Dossier", "Record"),
+            ],
+            (pageData.data?.items || []).map((e, i) => [
+              <span key={e.id} className="person">
+                <Avatar
+                  name={e.student.firstName + " " + e.student.lastName}
+                  index={i}
+                />
+                {e.student.firstName} {e.student.lastName}
+              </span>,
+              e.student.matricule,
+              e.classroom.name,
+              office ? (
+                <div className="actions">
+                  {pdf("certificate", e.id, t("Certificat", "Certificate"))}
+                  {actBtn(
+                    t("Archiver", "Archive"),
+                    "students/" + e.student.id + "/archive",
+                    [],
+                    {},
+                    true,
+                  )}
+                </div>
+              ) : (
+                "—"
+              ),
+            ]),
+          )
+        )}
+        <div className="paging">
+          <small>
+            {pageData.data?.total || 0} {t("élèves", "students")}
+          </small>
+          <button
+            aria-label="Previous"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            <ChevronLeft size={15} />
+          </button>
+          {page}
+          <button
+            aria-label="Next"
+            disabled={page * 12 >= (pageData.data?.total || 0)}
+            onClick={() => setPage(page + 1)}
+          >
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      </>,
+      office ? (
+        <>
+          {exp("students", "csv")}
+          {enroll}
+        </>
+      ) : null,
+    );
+  if (s === "classes") {
+    const classFields = (cls?: Workspace["classes"][number]): Field[] => [
+      input("name", t("Nom", "Name"), "text", false, cls?.name),
+      {
+        ...sel("levelId", t("Niveau", "Level"), opts(d.levels)),
+        initial: cls?.levelId,
+      },
+      {
+        ...input(
+          "capacity",
+          t("Capacité", "Capacity"),
+          "number",
+          true,
+          cls?.capacity?.toString(),
+        ),
+        min: 1,
+      },
+    ];
+    return (
+      <>
+        {panel(
+          title,
+          table(
+            [
+              t("Classe", "Class"),
+              t("Cycle", "Cycle"),
+              t("Effectif", "Students"),
+              t("Capacité", "Capacity"),
+              ...(dir ? ["Actions"] : []),
+            ],
+            d.classes.map((c) => [
+              c.name,
+              c.level.cycle,
+              d.enrollments.filter((e) => e.active && e.classId === c.id)
+                .length,
+              c.capacity || "—",
+              ...(dir
+                ? [
+                    <div className="actions" key="actions">
+                      <button
+                        className="textBtn"
+                        onClick={() =>
+                          form({
+                            title:
+                              t("Modifier la classe", "Edit class") +
+                              " · " +
+                              c.name,
+                            path: "classes/" + c.id + "/edit",
+                            fields: classFields(c),
+                            defaults: { capacity: null },
+                          })
+                        }
+                      >
+                        {t("Modifier", "Edit")}
+                      </button>
+                      <button
+                        className="textBtn dangerAction"
+                        onClick={() =>
+                          form({
+                            title:
+                              t("Supprimer la classe", "Delete class") +
+                              " · " +
+                              c.name,
+                            path: "classes/" + c.id + "/delete",
+                            fields: [],
+                            description: t(
+                              "Seule une classe sans inscription, affectation ni annonce peut être supprimée.",
+                              "Only a class without enrolments, assignments or announcements can be deleted.",
+                            ),
+                          })
+                        }
+                      >
+                        {t("Supprimer", "Delete")}
+                      </button>
+                    </div>,
+                  ]
+                : []),
+            ]),
+          ),
+          dir
+            ? actBtn(
+                t("Créer une classe", "Create class"),
+                "classes",
+                classFields(),
+                { yearId: d.year.id },
+              )
+            : null,
+        )}
+        {panel(
+          t("Affectations", "Teaching assignments"),
+          table(
+            [
+              t("Enseignant", "Teacher"),
+              t("Matière et classe", "Subject and class"),
+            ],
+            d.assignments.map((a) => [a.teacher.name, aName(a.id)]),
+          ),
+          dir
+            ? actBtn(t("Affecter", "Assign"), "assignments", [
+                sel(
+                  "teacherId",
+                  t("Enseignant", "Teacher"),
+                  opts(d.staff.filter((u) => u.role === "teacher")),
+                ),
+                cls,
+                input("subject", t("Matière", "Subject")),
+              ])
+            : null,
+        )}
+      </>
+    );
+  }
+  if (s === "staff" || s === "accounts") {
+    const users = (s === "staff" ? d.staff : d.users).filter((u) =>
+      [u.name, u.email, roleNames[u.role]?.[en ? 1 : 0]].some((value) =>
+        value?.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()),
+      ),
+    );
+    return panel(
+      title,
+      <>
+        <div className="filters">
+          <input
+            type="search"
+            aria-label={t("Rechercher un utilisateur", "Find a user")}
+            placeholder={t("Nom, e-mail ou rôle…", "Name, email or role…")}
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
+        {table(
+          [
+            t("Nom", "Name"),
+            "Email",
+            t("Fonction", "Role"),
+            t("Statut", "Status"),
+            s === "accounts" ? "Action" : "",
+          ],
+          users.map((u) => [
+            u.name,
+            u.email,
+            roleNames[u.role]?.[en ? 1 : 0],
+            <Pill key="active">
+              {u.active ? t("Actif", "Active") : t("Inactif", "Inactive")}
+            </Pill>,
+            s === "accounts" ? (
+              <div className="actions" key="actions">
+                <button
+                  className="textBtn"
+                  onClick={() =>
+                    form({
+                      title:
+                        t("Modifier le compte", "Edit account") +
+                        " · " +
+                        u.name,
+                      path: "users/" + u.id + "/edit",
+                      fields: [
+                        input(
+                          "name",
+                          t("Nom complet", "Full name"),
+                          "text",
+                          false,
+                          u.name,
+                        ),
+                        input("email", "Email", "email", false, u.email),
+                      ],
+                    })
+                  }
+                >
+                  {t("Modifier", "Edit")}
+                </button>
+                {u.id !== d.user.id && (
+                  <>
+                    {actBtn(
+                      u.active
+                        ? t("Désactiver", "Deactivate")
+                        : t("Activer", "Activate"),
+                      "users/" + u.id + "/toggle",
+                      [],
+                      {},
+                      true,
+                    )}
+                    <button
+                      className="textBtn dangerAction"
+                      onClick={() =>
+                        form({
+                          title:
+                            t("Supprimer le compte", "Delete account") +
+                            " · " +
+                            u.name,
+                          path: "users/" + u.id + "/delete",
+                          fields: [],
+                          description: t(
+                            "Ce compte sera retiré de la liste et ses sessions seront fermées. Les dossiers scolaires et les écritures associées seront conservés.",
+                            "This account will be removed and its sessions closed. Linked school and financial records will be kept.",
+                          ),
+                        })
+                      }
+                    >
+                      {t("Supprimer", "Delete")}
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              ""
+            ),
+          ]),
+        )}
+      </>,
+      admin
+        ? actBtn(t("Créer un compte", "Create account"), "users", [
+            input("name", t("Nom complet", "Full name")),
+            input("email", "Email", "email"),
+            sel(
+              "role",
+              t("Rôle", "Role"),
+              Object.entries(roleNames).map(([k, v]) => [k, v[en ? 1 : 0]]),
+            ),
+            sel(
+              "directionScope",
+              t("Périmètre de direction", "Director scope"),
+              [
+                ["maternelle", "Maternelle"],
+                ["primaire-college", "Primaire et collège"],
+              ],
+              true,
+            ),
+            input(
+              "password",
+              t(
+                "Mot de passe initial (12 caractères min.)",
+                "Initial password (12 characters min.)",
+              ),
+              "password",
+            ),
+            sel(
+              "studentId",
+              t(
+                "Dossier pour compte élève",
+                "Student record for student account",
+              ),
+              d.enrollments.map((e) => [e.studentId, who(e.id)]),
+              true,
+            ),
+          ])
+        : null,
+    );
+  }
+  if (s === "education")
+    return (
+      <>
+        {panel(
+          title,
+          table(
+            [
+              t("Évaluation", "Assessment"),
+              t("Classe et matière", "Class and subject"),
+              t("Barème", "Scale"),
+              t("Statut", "Status"),
+              "Actions",
+            ],
+            d.assessments.map((a) => [
+              a.title,
+              aName(a.assignmentId),
+              a.scale,
+              <Pill key="state">{status[a.status]}</Pill>,
+              <div className="actions" key="acts">
+                {teach &&
+                  a.status === "draft" &&
+                  actBtn(
+                    t("Saisir", "Grade"),
+                    "grades",
+                    [
+                      sel(
+                        "enrollmentId",
+                        t("Élève", "Student"),
+                        opts(
+                          students.filter(
+                            (st) =>
+                              d.enrollments.find((e) => e.id === st.id)
+                                ?.classId ===
+                              d.assignments.find((x) => x.id === a.assignmentId)
+                                ?.classId,
+                          ),
+                        ),
+                      ),
+                      sel("state", t("État", "State"), [
+                        ["scored", t("Noté", "Scored")],
+                        ["absent", "Absent"],
+                        ["exempt", t("Dispensé", "Exempt")],
+                        ["missing", t("Manquant", "Missing")],
+                        ["competency", t("Compétence", "Competency")],
+                      ]),
+                      {
+                        ...input("score", t("Note", "Score"), "number", true),
+                        min: 0,
+                        max: a.scale,
+                        step: "any",
+                      },
+                      sel(
+                        "acquisition",
+                        t("Niveau de compétence", "Attainment level"),
+                        d.grading.competencies.map((v) => [v, v]),
+                        true,
+                      ),
+                      input(
+                        "comment",
+                        t("Appréciation / compétence", "Comment / competency"),
+                        "text",
+                        true,
+                      ),
+                    ],
+                    { assessmentId: a.id },
+                    true,
+                  )}
+                {(a.status === "draft" ? teach : dir) &&
+                  actBtn(
+                    {
+                      draft: t("Soumettre", "Submit"),
+                      submitted: t("Valider", "Approve"),
+                      validated: t("Publier", "Publish"),
+                      published: t("Corriger", "Correct"),
+                    }[a.status] || "",
+                    "assessments/" + a.id + "/status",
+                    [],
+                    {
+                      status: {
+                        draft: "submitted",
+                        submitted: "validated",
+                        validated: "published",
+                        published: "draft",
+                      }[a.status],
+                    },
+                    true,
+                  )}
+              </div>,
+            ]),
+          ),
+          teach
+            ? actBtn(
+                t("Nouvelle évaluation", "New assessment"),
+                "assessments",
+                [
+                  input("title", t("Intitulé", "Title")),
+                  assign,
+                  per,
+                  input("scale", t("Barème", "Scale"), "number", false, "20"),
+                  input(
+                    "weight",
+                    t("Coefficient", "Weight"),
+                    "number",
+                    false,
+                    "1",
+                  ),
+                ],
+              )
+            : null,
+        )}
+        {panel(
+          t("Résultats", "Results"),
+          table(
+            [
+              t("Élève", "Student"),
+              t("Évaluation", "Assessment"),
+              t("Résultat", "Result"),
+              t("Appréciation", "Comment"),
+            ],
+            d.assessments.flatMap((a) =>
+              a.grades.map((g) => [
+                who(g.enrollmentId),
+                a.title,
+                g.score === null ? g.state : g.score + " / " + a.scale,
+                g.comment || "—",
+              ]),
+            ),
+          ),
+        )}
+      </>
+    );
+  if (s === "attendance")
+    return panel(
+      title,
+      table(
+        [
+          t("Élève", "Student"),
+          "Date",
+          t("Créneau", "Slot"),
+          t("État", "State"),
+          t("Justificatif", "Reason"),
+        ],
+        d.attendance
+          .filter(
+            (a) =>
+              !cl ||
+              d.enrollments.some(
+                (e) => e.id === a.enrollmentId && e.classId === cl,
+              ),
+          )
+          .slice((page - 1) * 25, page * 25)
+          .map((a) => [
+            who(a.enrollmentId),
+            a.date,
+            a.slot,
+            <Pill key="state">{status[a.status]}</Pill>,
+            a.reason || "—",
+          ]),
+      ),
+      <>
+        <button
+          className="softBtn"
+          disabled={page === 1}
+          onClick={() => setPage(page - 1)}
+        >
+          ‹
+        </button>
+        <button
+          className="softBtn"
+          disabled={page * 25 >= d.attendance.length}
+          onClick={() => setPage(page + 1)}
+        >
+          ›
+        </button>
+        {(teach || role === "supervisor") &&
+          actBtn(t("Faire l’appel", "Record attendance"), "attendance", [
+            student,
+            input(
+              "date",
+              "Date",
+              "date",
+              false,
+              date(new Date().toISOString()),
+            ),
+            input("slot", t("Créneau", "Slot"), "text", false, "Journée"),
+            sel(
+              "status",
+              t("État", "State"),
+              ["present", "absent", "late"].map((x) => [x, status[x]]),
+            ),
+            input("reason", t("Justification", "Reason"), "text", true),
+          ])}
+      </>,
+    );
+  if (s === "schedule") {
+    const days = en
+      ? [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+          "Sunday",
+        ]
+      : [
+          "Lundi",
+          "Mardi",
+          "Mercredi",
+          "Jeudi",
+          "Vendredi",
+          "Samedi",
+          "Dimanche",
+        ];
+    const time = (x: number) =>
+      Math.floor(x / 60) + "h" + String(x % 60).padStart(2, "0");
+    return panel(
+      title,
+      table(
+        [
+          t("Jour", "Day"),
+          t("Horaire", "Time"),
+          t("Cours", "Lesson"),
+          t("Salle", "Room"),
+        ],
+        d.lessons.map((l) => [
+          days[l.day - 1],
+          time(l.start) + " – " + time(l.end),
+          aName(l.assignmentId),
+          l.room,
+        ]),
+      ),
+      dir
+        ? actBtn(t("Planifier un cours", "Schedule lesson"), "timetable", [
+            assign,
+            input("room", t("Salle", "Room")),
+            sel(
+              "day",
+              t("Jour", "Day"),
+              days.map((v, i) => [String(i + 1), v]),
+            ),
+            input("start", t("Début", "Start"), "time"),
+            input("end", t("Fin", "End"), "time"),
+          ])
+        : null,
+    );
+  }
+  if (s === "homework")
+    return panel(
+      title,
+      table(
+        [
+          t("Devoir", "Homework"),
+          t("Consigne", "Instructions"),
+          t("Classe et matière", "Class and subject"),
+          t("Échéance", "Due"),
+        ],
+        d.homework.map((h) => [
+          h.title,
+          h.body,
+          aName(h.assignmentId),
+          date(h.due),
+        ]),
+      ),
+      teach
+        ? actBtn(t("Ajouter un devoir", "Add homework"), "homework", [
+            assign,
+            input("title", t("Titre", "Title")),
+            input("body", t("Consigne", "Instructions"), "textarea"),
+            input("due", t("Échéance", "Due date"), "date"),
+          ])
+        : null,
+    );
+  if (s === "finance" || s === "familyFees") {
+    const payments = d.invoices
+      .flatMap((i) =>
+        i.payments.map((p) => ({ ...p, who: who(i.enrollmentId) })),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return (
+      <>
+        {panel(
+          s === "familyFees"
+            ? t("Frais de scolarité", "School fees")
+            : t("Situation financière", "Financial position"),
+          <div className="summaryNums">
+            {[
+              [
+                t("Facturé net", "Net billed"),
+                d.invoices.reduce((s, i) => s + i.amount - i.discount, 0),
+              ],
+              [
+                t("Reste à payer", "Outstanding"),
+                d.invoices.reduce((s, i) => s + i.balance, 0),
+              ],
+              [
+                s === "familyFees"
+                  ? t("Déjà réglé", "Paid to date")
+                  : t("Dépenses", "Expenses"),
+                s === "familyFees"
+                  ? payments.reduce((sum, p) => sum + p.amount, 0)
+                  : d.expenses.reduce((s, i) => s + i.amount, 0),
+              ],
+            ].map(([k, v]) => (
+              <div key={k}>
+                <small>{k}</small>
+                <strong>{money(+v)}</strong>
+              </div>
+            ))}
+          </div>,
+          role !== "parent" ? (
+            <>
+              {exp("finance", "csv")}
+              {exp("finance", "xlsx")}
+            </>
+          ) : null,
+        )}
+        {panel(
+          s === "familyFees"
+            ? t("Factures de mes enfants", "My children’s invoices")
+            : t("Créances", "Invoices"),
+          table(
+            [
+              t("Élève", "Student"),
+              t("Facturé", "Billed"),
+              t("Solde dû", "Balance due"),
+              ...(cash ? ["Action"] : []),
+            ],
+            d.invoices.slice((page - 1) * 10, page * 10).map((i) => [
+              who(i.enrollmentId),
+              money(i.amount - i.discount),
+              i.balance < 0
+                ? t("Avance", "Credit") + " · " + money(-i.balance)
+                : money(i.balance),
+              ...(cash
+                ? [
+                    i.balance > 0 || i.lines.length > 0
+                      ? actBtn(
+                          t("Encaisser", "Record payment"),
+                          "payments",
+                          [
+                            {
+                              ...input(
+                                "amount",
+                                t("Montant XOF", "Amount XOF"),
+                                "number",
+                              ),
+                              min: 1,
+                            },
+                            {
+                              ...sel(
+                                "advance",
+                                t("Excédent", "Excess payment"),
+                                [
+                                  ["false", t("Refuser", "Reject")],
+                                  [
+                                    "true",
+                                    t(
+                                      "Accepter comme avance",
+                                      "Keep as credit",
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              initial: "false",
+                            },
+                            {
+                              ...input("payer", t("Payeur", "Payer")),
+                              optional: true,
+                            },
+                            sel(
+                              "method",
+                              t("Mode de paiement", "Payment method"),
+                              [
+                                "Espèces",
+                                "Orange Money",
+                                "Wave",
+                                "Moov Money",
+                                "Virement",
+                                "Autre",
+                              ].map((x) => [x, x]),
+                            ),
+                          ],
+                          { invoiceId: i.id, requestKey: crypto.randomUUID() },
+                          true,
+                        )
+                      : "—",
+                  ]
+                : []),
+            ]),
+          ),
+          <>
+            <button
+              className="softBtn"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              ‹
+            </button>
+            {page}
+            <button
+              className="softBtn"
+              disabled={page * 10 >= d.invoices.length}
+              onClick={() => setPage(page + 1)}
+            >
+              ›
+            </button>
+          </>,
+        )}
+        {panel(
+          t("Paiements récents", "Recent payments"),
+          table(
+            [
+              "Date",
+              t("Élève", "Student"),
+              t("Montant", "Amount"),
+              t("Mode", "Method"),
+              "Actions",
+            ],
+            payments.slice(0, 15).map((p) => [
+              date(p.createdAt),
+              p.who,
+              money(p.amount),
+              p.method,
+              <div key="acts" className="actions">
+                {pdf("receipt", p.id, t("Reçu", "Receipt"))}
+                {cash &&
+                  p.amount > 0 &&
+                  !payments.some((r) => r.reversalOf === p.id) &&
+                  actBtn(
+                    t("Annuler", "Reverse"),
+                    "payments/" + p.id + "/reverse",
+                    [],
+                    {},
+                    true,
+                  )}
+              </div>,
+            ]),
+          ),
+        )}
+        {role !== "parent" &&
+          panel(
+            t("Dépenses", "Expenses"),
+            table(
+              [
+                t("Libellé", "Title"),
+                t("Catégorie", "Category"),
+                t("Montant", "Amount"),
+              ],
+              d.expenses.map((e) => [e.title, e.category, money(e.amount)]),
+            ),
+            cash
+              ? actBtn(
+                  t("Ajouter une dépense", "Add expense"),
+                  "expenses",
+                  [
+                    input("title", t("Libellé", "Title")),
+                    input("category", t("Catégorie", "Category")),
+                    input(
+                      "eventDate",
+                      t("Date de dépense", "Expense date"),
+                      "date",
+                    ),
+                    input("quantity", t("Quantité", "Quantity"), "number"),
+                    input(
+                      "unitPrice",
+                      t("Prix unitaire FCFA", "Unit price FCFA"),
+                      "number",
+                    ),
+                  ],
+                  { yearId: d.year.id },
+                )
+              : null,
+          )}
+        {role !== "parent" &&
+          panel(
+            t("Cantine et livres", "Meals and books"),
+            table(
+              [
+                t("Élève", "Student"),
+                t("Service", "Service"),
+                t("Échéance", "Due date"),
+                t("Montant", "Amount"),
+                t("Affecté", "Allocated"),
+                t("Attribution", "Fulfilment"),
+              ],
+              d.services.map((entry) => [
+                who(entry.enrollmentId),
+                entry.invoiceLine.title,
+                entry.invoiceLine.due.slice(0, 10),
+                money(entry.invoiceLine.amount),
+                money(
+                  entry.invoiceLine.allocations.reduce(
+                    (sum, allocation) => sum + allocation.amount,
+                    0,
+                  ),
+                ),
+                entry.fulfilledAt?.slice(0, 10) ||
+                  (cash
+                    ? actBtn(
+                        t("Confirmer la remise", "Confirm fulfilment"),
+                        "finance/services/" + entry.id + "/fulfil",
+                        [],
+                        {},
+                        true,
+                      )
+                    : "—"),
+              ]),
+            ),
+            <div className="actions">
+              {cash &&
+                d.schedules.some(
+                  (fee) =>
+                    fee.validated &&
+                    ["cantine", "livres"].includes(fee.category),
+                ) &&
+                actBtn(
+                  t("Attribuer un service", "Assign service"),
+                  "finance/services",
+                  [
+                    student,
+                    sel(
+                      "scheduleId",
+                      t("Tarif validé", "Approved fee"),
+                      d.schedules
+                        .filter(
+                          (fee) =>
+                            fee.validated &&
+                            ["cantine", "livres"].includes(fee.category),
+                        )
+                        .map((fee) => [
+                          fee.id,
+                          fee.title +
+                            " · " +
+                            (d.levels.find((level) => level.id === fee.levelId)
+                              ?.name ?? "") +
+                            " · " +
+                            fee.due.slice(0, 10),
+                        ]),
+                    ),
+                  ],
+                )}
+              {exp("services", "xlsx")}
+            </div>,
+          )}
+        {(cash || d.transfers.length > 0) &&
+          panel(
+            t("Versements de caisse", "Cash transfers"),
+            table(
+              [
+                t("Date", "Date"),
+                t("Motif", "Reason"),
+                t("Personne", "Person"),
+                t("Destination", "Destination"),
+                t("Montant", "Amount"),
+              ],
+              d.transfers.map((entry) => [
+                entry.date.slice(0, 10),
+                entry.reason,
+                entry.person,
+                entry.destination,
+                money(entry.amount),
+              ]),
+            ),
+            cash
+              ? actBtn(
+                  t("Enregistrer un versement", "Record transfer"),
+                  "finance/transfers",
+                  [
+                    input("date", t("Date", "Date"), "date"),
+                    input("reason", t("Motif", "Reason")),
+                    input("person", t("Personne", "Person")),
+                    input("destination", t("Destination", "Destination")),
+                    input("amount", t("Montant FCFA", "Amount FCFA"), "number"),
+                  ],
+                  { yearId: d.year.id },
+                )
+              : null,
+          )}
+      </>
+    );
+  }
+  if (s === "documents")
+    return (
+      <>
+        {["admin", "director", "parent", "student"].includes(role) &&
+          panel(
+            t("Bulletins publiés", "Published reports"),
+            table(
+              [
+                t("Élève", "Student"),
+                t("Période", "Period"),
+                t("Version", "Version"),
+                "PDF",
+              ],
+              d.reports.map((r) => [
+                who(r.enrollmentId),
+                d.year.periods.find((p) => p.id === r.periodId)?.name,
+                r.revision,
+                pdf("report", r.id, t("Télécharger", "Download")),
+              ]),
+            ),
+          )}
+        {role !== "accountant" &&
+          panel(
+            t("Documents scolaires", "School documents"),
+            table(
+              [
+                t("Élève", "Student"),
+                t("Certificat", "Certificate"),
+                ...(d.individualCard ? [t("Carte scolaire", "School ID")] : []),
+                ...(office
+                  ? [t("Dossier d’inscription", "Enrolment file")]
+                  : []),
+              ],
+              students.slice((page - 1) * 12, page * 12).map((s) => [
+                s.name,
+                pdf("certificate", s.id, "PDF"),
+                ...(d.individualCard ? [pdf("card", s.id, "PDF")] : []),
+                ...(office
+                  ? [
+                      <div key="dossier" className="actions">
+                        {pdf("dossier", s.id, "PDF")}
+                        {!d.user.directionScope &&
+                          actBtn(
+                            t("Ajouter un responsable", "Add guardian"),
+                            "enrollments/" + s.id + "/guardians",
+                            [
+                              input(
+                                "relationship",
+                                t("Lien avec l’élève", "Relationship"),
+                              ),
+                              input("firstName", t("Prénom", "First name")),
+                              input("lastName", t("Nom", "Last name")),
+                              input(
+                                "address",
+                                t("Adresse", "Address"),
+                                "text",
+                                true,
+                              ),
+                              input(
+                                "postalCode",
+                                t("Code postal", "Postal code"),
+                                "text",
+                                true,
+                              ),
+                              input(
+                                "municipality",
+                                t("Commune", "Municipality"),
+                                "text",
+                                true,
+                              ),
+                              input(
+                                "homePhone",
+                                t("Domicile", "Home phone"),
+                                "tel",
+                                true,
+                              ),
+                              input(
+                                "mobilePhone",
+                                t("Portable", "Mobile phone"),
+                                "tel",
+                                true,
+                              ),
+                              input(
+                                "workPhone",
+                                t("Travail", "Work phone"),
+                                "tel",
+                                true,
+                              ),
+                            ],
+                            {},
+                            true,
+                          )}
+                      </div>,
+                    ]
+                  : []),
+              ]),
+            ),
+            <>
+              <button
+                className="softBtn"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                ‹
+              </button>
+              {page}
+              <button
+                className="softBtn"
+                disabled={page * 12 >= students.length}
+                onClick={() => setPage(page + 1)}
+              >
+                ›
+              </button>
+            </>,
+          )}
+        {["parent", "admin", "accountant", "director"].includes(role) &&
+          panel(
+            t("Reçus", "Receipts"),
+            <button
+              className="softBtn"
+              onClick={() => go(role === "parent" ? "familyFees" : "finance")}
+            >
+              {t("Consulter les paiements", "View payments")}{" "}
+              <ArrowRight size={14} />
+            </button>,
+          )}
+      </>
+    );
+  if (s === "news")
+    return panel(
+      title,
+      <div className="posts">
+        {d.news.map((n) => (
+          <article key={n.id}>
+            <small>{date(n.createdAt)}</small>
+            <h3>{n.title}</h3>
+            <p>{n.body}</p>
+            {!n.notifications.some((x) => x.read) && (
+              <button
+                className="textBtn"
+                onClick={() => act("announcements/" + n.id + "/read", {})}
+              >
+                <Check size={14} />
+                {t("Marquer comme lu", "Mark as read")}
+              </button>
+            )}
+          </article>
+        ))}
+        {!d.news.length && <p>{t("Aucune annonce.", "No announcements.")}</p>}
+      </div>,
+      office
+        ? actBtn(
+            t("Publier une annonce", "Post announcement"),
+            "announcements",
+            [
+              input("title", t("Titre", "Title")),
+              input("body", "Message", "textarea"),
+              { ...cls, optional: true },
+              sel(
+                "cycle",
+                t("Cycle", "Cycle"),
+                ["Crèche", "Maternelle", "Primaire", "Collège"].map((x) => [
+                  x,
+                  x,
+                ]),
+                true,
+              ),
+            ],
+          )
+        : null,
+    );
+  if (s === "messages")
+    return panel(
+      title,
+      table(
+        [t("Expéditeur", "From"), t("Destinataire", "To"), "Message", "Date"],
+        d.messages.map((m) => [
+          m.sender.name,
+          m.recipient.name,
+          m.body,
+          date(m.createdAt),
+        ]),
+      ),
+      actBtn(t("Écrire un message", "New message"), "messages", [
+        sel("recipientId", t("Destinataire", "Recipient"), opts(d.contacts)),
+        input("body", "Message", "textarea"),
+      ]),
+    );
+  if (s === "settings")
+    return (
+      <>
+        {panel(
+          t("Carte scolaire", "School card"),
+          <p>
+            {d.individualCard
+              ? t("Carte individuelle activée", "Individual card enabled")
+              : t("Carte désactivée", "Card disabled")}
+          </p>,
+          actBtn(
+            t("Configurer la carte scolaire", "Configure school card"),
+            "settings/school-card",
+            [
+              {
+                ...sel("mode", t("Mode", "Mode"), [
+                  ["disabled", t("Désactivée", "Disabled")],
+                  ["individual", t("Carte individuelle", "Individual card")],
+                ]),
+                initial: d.individualCard ? "individual" : "disabled",
+              },
+            ],
+          ),
+        )}
+        {panel(
+          t("Établissement", "School"),
+          <div className="details">
+            <strong>{d.org.name}</strong>
+            <p>{d.org.address}</p>
+            <p>{d.org.phone}</p>
+            <small>Africa/Bamako · XOF</small>
+          </div>,
+          <>
+            {actBtn(t("Modifier", "Edit"), "settings", [
+              input("name", t("Nom", "Name"), "text", false, d.org.name),
+              input(
+                "address",
+                t("Adresse", "Address"),
+                "text",
+                false,
+                d.org.address,
+              ),
+              input(
+                "phone",
+                t("Téléphone", "Phone"),
+                "tel",
+                false,
+                d.org.phone,
+              ),
+            ])}
+            <button
+              className="softBtn"
+              onClick={() =>
+                form({
+                  title: t(
+                    "Rétablir les coordonnées Aimée",
+                    "Restore Aimée school details",
+                  ),
+                  path: "settings/restore-school",
+                  fields: [],
+                  description: [
+                    schoolDefaults.name,
+                    schoolDefaults.address,
+                    schoolDefaults.phone,
+                  ].join(" · "),
+                })
+              }
+            >
+              {t(
+                "Rétablir les coordonnées d’origine",
+                "Restore original school details",
+              )}
+            </button>
+          </>,
+        )}
+        {panel(
+          t("Année et périodes", "Year and periods"),
+          table(
+            [t("Période", "Period"), t("Début", "Start"), t("Fin", "End")],
+            d.year.periods.map((p) => [p.name, date(p.start), date(p.end)]),
+          ),
+          <>
+            {actBtn(
+              t("Activer une nouvelle année", "Activate new year"),
+              "settings/years",
+              [input("name", t("Année scolaire", "School year"))],
+            )}
+            {actBtn(
+              t("Ajouter une période", "Add period"),
+              "settings/periods",
+              [
+                input("name", t("Nom", "Name")),
+                input("start", t("Début", "Start"), "date"),
+                input("end", t("Fin", "End"), "date"),
+              ],
+              { yearId: d.year.id },
+            )}
+          </>,
+        )}
+        {panel(
+          t("Tarifs par niveau", "Fees by level"),
+          table(
+            [t("Niveau", "Level"), t("Tarif", "Fee")],
+            d.levels.map((l) => [l.name, money(l.fee)]),
+          ),
+          actBtn(t("Modifier un tarif", "Edit fee"), "settings/fees", [
+            sel("levelId", t("Niveau", "Level"), opts(d.levels)),
+            input("fee", t("Tarif XOF", "Fee XOF"), "number"),
+          ]),
+        )}
+      </>
+    );
+  return panel(
+    title,
+    table(
+      ["Date", "Action", t("Ressource", "Resource"), t("Auteur", "Author")],
+      d.audit.map((a) => [
+        new Date(a.createdAt).toLocaleString(en ? "en-GB" : "fr-FR"),
+        a.action,
+        a.resource,
+        d.users.find((u) => u.id === a.actor)?.name || a.actor,
+      ]),
+    ),
+  );
+}

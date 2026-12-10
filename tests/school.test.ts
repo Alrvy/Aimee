@@ -1,0 +1,990 @@
+import test from "node:test";
+import { db } from "../packages/config/db";
+import assert from "node:assert/strict";
+import { hash } from "bcryptjs";
+import { fcfaWords } from "../apps/api/src/money-words";
+import { randomUUID } from "node:crypto";
+import { average, balance } from "../packages/utils/school";
+import type { Workspace } from "../packages/types/view";
+const base = process.env.TEST_API!;
+async function call(cookie: string, path: string, body?: unknown) {
+  return fetch(base + "/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-aimee-request": "1",
+      cookie,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+async function login(role: string) {
+  const r = await call("", "auth/login", {
+    email: role + "@demo.aimee.test",
+    demo: true,
+  });
+  assert.equal(r.status, 201);
+  return r.headers.get("set-cookie")!.split(";")[0];
+}
+async function success(cookie: string, path: string, body?: unknown) {
+  const r = await call(cookie, path, body);
+  const data = await r.json();
+  assert.ok(r.ok, path + " " + JSON.stringify(data).slice(0, 150));
+  return data;
+}
+test("normalisation des barèmes et pondération, absence et dispense exclues", () => {
+  assert.equal(
+    average([
+      { score: 5, scale: 10, weight: 2, state: "scored" },
+      { score: 20, scale: 20, weight: 1, state: "scored" },
+      { score: null, scale: 20, weight: 5, state: "absent" },
+    ]),
+    13.33,
+  );
+  assert.equal(
+    average([{ score: null, scale: 10, weight: 1, state: "exempt" }]),
+    null,
+  );
+  assert.equal(
+    balance({ amount: 25000, discount: 0, payments: [{ amount: 10000 }] }),
+    15000,
+  );
+});
+test("recette sur PostgreSQL", async (t) => {
+  t.after(() => db.$disconnect());
+  const [admin, sec, tea, other, stu, parent, parent2, dir, cash] =
+    await Promise.all(
+      [
+        "admin",
+        "secretary",
+        "teacher",
+        "teacher2",
+        "student",
+        "parent",
+        "parent2",
+        "director",
+        "accountant",
+      ].map(login),
+    );
+  const view = async (c: string): Promise<Workspace> => success(c, "workspace");
+  const d = await view(admin),
+    family = await view(parent),
+    child = (await view(stu)).enrollments[0];
+  const c = d.classes.find((x) => x.id === child.classId)!;
+  const a = d.assignments.find((x) => x.classId === c.id)!;
+  const guardian = d.users.find((u) => u.email.startsWith("parent@"))!,
+    invoice = d.invoices.find((x) => x.enrollmentId === child.id)!;
+  const created = await success(sec, "enrollments", {
+    firstName: "Fictive",
+    lastName: "Recette",
+    birthDate: "2021-02-01",
+    classId: c.id,
+    parentId: guardian.id,
+  });
+  await t.test(
+    "inscription, liste de classe, créance unique et contrôle du parent",
+    async () => {
+      assert.ok((await view(tea)).enrollments.some((e) => e.id === created.id));
+      assert.ok(
+        (await view(parent)).enrollments.some((e) => e.id === created.id),
+      );
+      assert.ok(
+        !(await view(parent2)).enrollments.some((e) => e.id === created.id),
+      );
+      assert.equal(
+        (await call(parent2, "documents/certificate/" + created.id)).status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(sec, "enrollments", {
+            studentId: created.studentId,
+            classId: c.id,
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (await view(admin)).invoices.filter(
+          (i) => i.enrollmentId === created.id,
+        ).length,
+        1,
+      );
+    },
+  );
+  await t.test("périmètres des directions et dossier PDF", async () => {
+    const primary = d.classes.find((item) => item.level.cycle === "Primaire")!;
+    for (const [directionScope, expected] of [
+      ["maternelle", ["Maternelle"]],
+      ["primaire-college", ["Primaire", "Collège"]],
+    ] as const) {
+      const email = directionScope + "@recette.example";
+      const password = randomUUID();
+      await db.user.create({
+        data: {
+          orgId: d.org.id,
+          email,
+          hash: await hash(password, 4),
+          name: "Direction fictive",
+          role: "director",
+          directionScope,
+          mustChange: false,
+        },
+      });
+      const session = await call("", "auth/login", { email, password });
+      assert.equal(session.status, 201);
+      const cookie = session.headers.get("set-cookie")!.split(";")[0];
+      const portal = await view(cookie);
+      assert.ok(portal.classes.length > 0);
+      assert.ok(
+        portal.classes.every((item) =>
+          expected.some((cycle) => cycle === item.level.cycle),
+        ),
+      );
+      assert.equal(portal.expenses.length, 0);
+      assert.equal(portal.staff.length, 0);
+      if (directionScope === "maternelle") {
+        assert.deepEqual(
+          (await success(cookie, "students?class=" + primary.id)).items,
+          [],
+        );
+        assert.equal(
+          (await call(cookie, "documents/dossier/" + created.id)).status,
+          200,
+        );
+      } else {
+        assert.equal(
+          (await call(cookie, "documents/dossier/" + created.id)).status,
+          403,
+        );
+      }
+      assert.equal(
+        (await call(cookie, "enrollments", { classId: c.id })).status,
+        403,
+      );
+    }
+    await success(sec, "enrollments/" + created.id + "/guardians", {
+      relationship: "Responsable",
+      firstName: "Prénom fictif",
+      lastName: "Nom fictif",
+    });
+    const care = {
+      enrollmentId: child.id,
+      date: "2026-11-05",
+      meal: "Repas de recette",
+    };
+    assert.equal((await call(other, "attendance/care", care)).status, 404);
+    const careNote = await success(tea, "attendance/care", care);
+    assert.equal(
+      (
+        await success(tea, "attendance/care", {
+          ...care,
+          rest: "Repos de recette",
+        })
+      ).id,
+      careNote.id,
+    );
+    assert.equal(
+      (await view(parent)).dailyCare.find((entry) => entry.id === careNote.id)
+        ?.meal,
+      care.meal,
+    );
+    assert.ok(
+      !(await view(parent2)).dailyCare.some(
+        (entry) => entry.id === careNote.id,
+      ),
+    );
+    const cardPath = "documents/card/" + created.id;
+    assert.equal((await call(admin, cardPath)).status, 404);
+    await success(admin, "settings/school-card", { mode: "individual" });
+    const card = await call(admin, cardPath);
+    assert.equal(card.status, 200);
+    assert.equal(
+      Buffer.from(await card.arrayBuffer())
+        .subarray(0, 4)
+        .toString(),
+      "%PDF",
+    );
+    await success(admin, "settings/school-card", { mode: "disabled" });
+    const doc = await call(sec, "documents/dossier/" + created.id);
+    assert.equal(doc.status, 200);
+    assert.equal(
+      Buffer.from(await doc.arrayBuffer())
+        .subarray(0, 4)
+        .toString(),
+      "%PDF",
+    );
+    assert.equal(
+      fcfaWords(81_201),
+      "quatre-vingt-un mille deux cent un francs CFA",
+    );
+  });
+
+  await t.test(
+    "tarif validé, affectation du paiement et dépenses distinctes des versements",
+    async () => {
+      const email = "agent-recette@example.test";
+      const password = randomUUID();
+      await db.user.create({
+        data: {
+          orgId: d.org.id,
+          email,
+          hash: await hash(password, 4),
+          name: "Agent fictif",
+          role: "admin",
+          mustChange: false,
+        },
+      });
+      const session = await call("", "auth/login", { email, password });
+      assert.equal(session.status, 201);
+      const cookie = session.headers.get("set-cookie")!.split(";")[0];
+      const tariff = {
+        yearId: d.year.id,
+        levelId: c.levelId,
+        title: "Frais fictifs",
+        category: "scolarite",
+        amount: 1600,
+        due: "2027-01-15",
+      };
+      await success(cookie, "finance/schedules", tariff);
+      const without = await success(cookie, "enrollments", {
+        firstName: "Dossier sans tarif",
+        lastName: "Fictif",
+        birthDate: "2021-01-01",
+        classId: c.id,
+      });
+      assert.equal(
+        await db.invoice.count({ where: { enrollmentId: without.id } }),
+        0,
+      );
+      await success(cookie, "finance/schedules", {
+        ...tariff,
+        validated: "true",
+      });
+      const withFee = await success(cookie, "enrollments", {
+        firstName: "Dossier avec tarif",
+        lastName: "Fictif",
+        birthDate: "2021-01-01",
+        classId: c.id,
+      });
+      const bill = await db.invoice.findUniqueOrThrow({
+        where: { enrollmentId: withFee.id },
+      });
+      assert.equal(bill.amount, 1600);
+      const payment = await success(cookie, "payments", {
+        invoiceId: bill.id,
+        requestKey: randomUUID(),
+        method: "Espèces",
+        amount: 600,
+        payer: "Payeur fictif",
+      });
+      assert.equal(
+        (
+          await db.paymentAllocation.findFirstOrThrow({
+            where: { paymentId: payment.id },
+          })
+        ).amount,
+        600,
+      );
+      assert.equal(
+        (await view(cookie)).invoices.find((x) => x.id === bill.id)?.balance,
+        1000,
+      );
+      const credit = await success(cookie, "payments", {
+        invoiceId: bill.id,
+        requestKey: randomUUID(),
+        method: "Espèces",
+        amount: 1100,
+        advance: "true",
+      });
+      assert.equal(
+        (
+          await db.paymentAllocation.findFirstOrThrow({
+            where: { paymentId: credit.id },
+          })
+        ).amount,
+        1000,
+      );
+      assert.equal(
+        (await view(cookie)).invoices.find((x) => x.id === bill.id)?.balance,
+        -100,
+      );
+      await success(cookie, "payments/" + credit.id + "/reverse", {});
+      assert.equal(
+        (await view(cookie)).invoices.find((x) => x.id === bill.id)?.balance,
+        1000,
+      );
+      const expense = await success(cookie, "expenses", {
+        yearId: d.year.id,
+        title: "Fourniture fictive",
+        category: "École",
+        quantity: 3,
+        unitPrice: 700,
+        eventDate: "2027-01-15",
+      });
+      assert.equal(expense.amount, 2100);
+      const transfer = await success(cookie, "finance/transfers", {
+        yearId: d.year.id,
+        date: "2027-01-15",
+        reason: "Test",
+        person: "Agent fictif",
+        destination: "Destination de test",
+        amount: 2000,
+      });
+      const portal = await view(cookie);
+      assert.ok(portal.transfers.some((x) => x.id === transfer.id));
+      assert.ok(!portal.expenses.some((x) => x.id === transfer.id));
+      const serviceTariff = await success(cookie, "finance/schedules", {
+        ...tariff,
+        title: "Cantine de recette",
+        category: "cantine",
+        validated: "true",
+        amount: 500,
+      });
+      const assignment = {
+        enrollmentId: without.id,
+        scheduleId: serviceTariff.id,
+      };
+      const service = await success(cookie, "finance/services", assignment);
+      assert.equal(
+        (await success(cookie, "finance/services", assignment)).id,
+        service.id,
+      );
+      assert.equal(
+        (
+          await db.invoice.findUniqueOrThrow({
+            where: { enrollmentId: without.id },
+          })
+        ).amount,
+        500,
+      );
+      await success(cookie, "finance/services/" + service.id + "/fulfil", {});
+      assert.ok(
+        (await view(cookie)).services.find((s) => s.id === service.id)
+          ?.fulfilledAt,
+      );
+      assert.equal(
+        (await call(cookie, "documents/export/services?format=xlsx")).status,
+        200,
+      );
+
+      const payload = JSON.stringify({
+        yearId: d.year.id,
+        source: "source-test",
+        workbookHash: "a".repeat(64),
+        rows: [
+          {
+            kind: "payment",
+            category: "cantine",
+            sheet: "Cantine",
+            coordinate: "E3",
+            amount: 200,
+            enrollmentId: without.id,
+            period: "octobre",
+          },
+        ],
+      });
+      const historical = "finance/historical";
+      assert.equal(
+        (await call(sec, historical, { payload, action: "preview" })).status,
+        403,
+      );
+      const preview = await success(cookie, historical, {
+        payload,
+        action: "preview",
+      });
+      assert.equal(preview.totals.payment, 200);
+      assert.equal(
+        (await call(cookie, historical, { payload, action: "apply" })).status,
+        400,
+      );
+      const command = {
+        payload,
+        action: "apply",
+        confirmation: preview.fingerprint,
+      };
+      const imported = await success(cookie, historical, command);
+      assert.equal(
+        (await success(cookie, historical, command)).id,
+        imported.id,
+      );
+      const records = await db.historicalFinanceEntry.findMany({
+        where: { batchId: imported.id },
+      });
+      assert.equal(records.length, 1);
+      assert.equal(records[0].date, null);
+      assert.equal(
+        (
+          await db.invoice.findUniqueOrThrow({
+            where: { enrollmentId: without.id },
+          })
+        ).amount,
+        500,
+      );
+      await success(cookie, historical + "/" + imported.id + "/reverse", {});
+      assert.ok(
+        (await view(cookie)).historicalBatches.find((b) => b.id === imported.id)
+          ?.reversedAt,
+      );
+      await db.feeSchedule.delete({
+        where: {
+          levelId_yearId_title: {
+            levelId: tariff.levelId,
+            yearId: tariff.yearId,
+            title: tariff.title,
+          },
+        },
+      });
+    },
+  );
+  await t.test(
+    "les rubriques et données correspondent au rôle et à la famille",
+    async () => {
+      for (const cookie of [parent, parent2]) {
+        const portal = await view(cookie);
+        const children = new Set(portal.children.map((s) => s.id));
+        const linked = new Set(portal.enrollments.map((e) => e.id));
+        assert.ok(children.size && linked.size);
+        assert.ok(portal.enrollments.every((e) => children.has(e.studentId)));
+        assert.ok(portal.invoices.every((i) => linked.has(i.enrollmentId)));
+        for (const rows of [
+          portal.expenses,
+          portal.salaries,
+          portal.payrollStaff,
+          portal.schedules,
+          portal.staff,
+          portal.audit,
+          portal.users,
+        ])
+          assert.equal(rows.length, 0);
+        assert.equal((await call(cookie, "print/finance")).status, 403);
+        assert.equal(
+          (await call(cookie, "documents/export/finance")).status,
+          403,
+        );
+      }
+      const otherChild = (await view(parent2)).children[0];
+      const unrelated = await success(
+        parent,
+        "workspace?child=" + otherChild.id,
+      );
+      for (const rows of [
+        unrelated.invoices,
+        unrelated.enrollments,
+        unrelated.reports,
+        unrelated.assessments,
+        unrelated.classes,
+      ])
+        assert.equal(rows.length, 0);
+      for (const cookie of [stu, tea, sec, await login("supervisor")]) {
+        const portal = await view(cookie);
+        assert.equal(portal.invoices.length, 0);
+        assert.equal(portal.expenses.length, 0);
+        assert.equal((await call(cookie, "invoices")).status, 403);
+      }
+      const accounting = await view(cash);
+      assert.ok(accounting.invoices.length);
+      for (const rows of [
+        accounting.lessons,
+        accounting.assignments,
+        accounting.homework,
+        accounting.reports,
+        accounting.attendance,
+        accounting.assessments,
+      ])
+        assert.equal(rows.length, 0);
+      assert.equal((await call(cash, "students")).status, 403);
+    },
+  );
+  await t.test(
+    "les contrats, horaires provisoires et rapports respectent les droits du personnel",
+    async () => {
+      const supervisor = await login("supervisor");
+      await success(dir, "staff/profiles", {
+        userId: a.teacherId,
+        contract: "Contrat fictif confidentiel",
+        availability: "Mercredi",
+      });
+      const timetable = await db.timetable.create({
+        data: {
+          assignmentId: a.id,
+          day: 7,
+          room: "Salle de recette",
+          start: 120,
+          end: 180,
+          published: false,
+        },
+      });
+      for (const cookie of [admin, dir]) {
+        const portal = await view(cookie);
+        assert.ok(
+          portal.profiles.some(
+            (p) => p.contract === "Contrat fictif confidentiel",
+          ),
+        );
+        assert.ok(portal.lessons.some((lesson) => lesson.id === timetable.id));
+      }
+      const secretaryProfile = (await view(sec)).profiles.find(
+        (p) => p.userId === a.teacherId,
+      )!;
+      assert.equal(secretaryProfile.availability, "Mercredi");
+      assert.equal("contract" in secretaryProfile, false);
+      for (const cookie of [sec, supervisor, cash, tea, stu, parent]) {
+        const portal = await view(cookie);
+        if (cookie !== sec) assert.equal(portal.profiles.length, 0);
+        assert.ok(!portal.lessons.some((lesson) => lesson.id === timetable.id));
+      }
+      const exportRule = { role: "secretary", capability: "export" };
+      await success(admin, "settings/permissions", {
+        ...exportRule,
+        access: "off",
+      });
+      try {
+        for (const path of ["print/class", "documents/export/students"])
+          assert.equal((await call(sec, path)).status, 403);
+        assert.equal((await call(dir, "print/class")).status, 200);
+        assert.equal(
+          (await call(sec, "documents/certificate/" + created.id)).status,
+          200,
+        );
+      } finally {
+        await success(admin, "settings/permissions", {
+          ...exportRule,
+          access: "on",
+        });
+      }
+      assert.equal((await call(sec, "print/class")).status, 200);
+    },
+  );
+  await t.test(
+    "les annonces, dossiers, pièces de dépense et journaux restent rattachés à leur école",
+    async () => {
+      const org = await db.organization.create({
+        data: {
+          name: "École de recette",
+          address: "Adresse fictive",
+          phone: "000",
+          settings: {},
+        },
+      });
+      const year = await db.academicYear.create({
+        data: { name: "Année extérieure", orgId: org.id },
+      });
+      const cls = await db.classroom.create({
+        data: {
+          name: "Classe extérieure",
+          yearId: year.id,
+          levelId: c.levelId,
+        },
+      });
+      const enrol = await db.enrollment.create({
+        data: {
+          yearId: year.id,
+          classroom: { connect: { id: cls.id } },
+          student: {
+            create: {
+              firstName: "Élève",
+              lastName: "Extérieur",
+              matricule: randomUUID(),
+              birthDate: new Date("2020-01-01"),
+            },
+          },
+          invoice: { create: { amount: 10 } },
+        },
+        include: { invoice: true },
+      });
+      const user = await db.user.create({
+        data: {
+          orgId: org.id,
+          name: "Compte extérieur",
+          role: "secretary",
+          email: randomUUID() + "@example.invalid",
+          hash: "unused",
+        },
+      });
+      const record = await db.auditLog.create({
+        data: { actor: user.id, resource: cls.id, action: "recette" },
+      });
+      const note = await db.announcement.create({
+        data: { orgId: org.id, title: "Avis privé", body: "Recette" },
+      });
+      await db.permissionOverride.create({
+        data: {
+          orgId: org.id,
+          role: "secretary",
+          capability: "export",
+          denied: true,
+        },
+      });
+      assert.equal((await call(sec, "print/class")).status, 200);
+      const expense = await db.expense.create({
+        data: {
+          yearId: year.id,
+          title: "Frais extérieurs",
+          amount: 10,
+          category: "Test",
+        },
+      });
+      const file = await db.privateFile.create({
+        data: {
+          kind: "expense",
+          ownerId: expense.id,
+          mime: "application/pdf",
+          bytes: Buffer.from("%PDF-"),
+          title: "Pièce externe",
+        },
+      });
+      for (const cookie of [admin, dir, sec]) {
+        const portal = await view(cookie);
+        assert.ok(!portal.records.some((r) => r.id === enrol.studentId));
+        assert.ok(!portal.news.some((n) => n.id === note.id));
+        assert.ok(!portal.audit.some((r) => r.id === record.id));
+      }
+      assert.ok(
+        !(await success(admin, "audit")).some(
+          (row: { id: string }) => row.id === record.id,
+        ),
+      );
+      assert.equal((await call(cash, "files/" + file.id)).status, 404);
+      assert.equal(
+        (
+          await call(cash, "payments", {
+            invoiceId: enrol.invoice!.id,
+            amount: 1,
+            method: "Wave",
+            requestKey: randomUUID(),
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await call(admin, "users/" + user.id + "/toggle", {})).status,
+        404,
+      );
+      assert.equal(
+        (await call(sec, "announcements/" + note.id + "/read", {})).status,
+        404,
+      );
+    },
+  );
+  const exam = await success(tea, "assessments", {
+    title: "Calcul",
+    assignmentId: a.id,
+    periodId: d.year.periods[0].id,
+    scale: 10,
+    weight: 2,
+  });
+  const grade = {
+    assessmentId: exam.id,
+    enrollmentId: child.id,
+    state: "scored",
+    score: 8,
+  };
+  await t.test(
+    "barème, affectation enseignant et confidentialité du brouillon",
+    async () => {
+      assert.equal((await call(other, "grades", grade)).status, 403);
+      assert.equal(
+        (await call(tea, "grades", { ...grade, score: 11 })).status,
+        400,
+      );
+      await success(tea, "grades", grade);
+      assert.ok(!(await view(stu)).assessments.some((x) => x.id === exam.id));
+    },
+  );
+  const transition = (cookie: string, status: string) =>
+    success(cookie, "assessments/" + exam.id + "/status", { status });
+  await t.test("publication, PDF et correction historisée", async () => {
+    await transition(tea, "submitted");
+    await transition(dir, "validated");
+    await transition(dir, "published");
+    const published = await view(stu);
+    assert.equal(
+      published.assessments.find((x) => x.id === exam.id)?.grades[0].score,
+      8,
+    );
+    const report = published.reports[0];
+    const pdf = await call(parent, "documents/report/" + report.id);
+    assert.equal(pdf.status, 200);
+    assert.equal(
+      Buffer.from(await pdf.arrayBuffer())
+        .subarray(0, 4)
+        .toString(),
+      "%PDF",
+    );
+    assert.equal(
+      (await call(parent2, "documents/report/" + report.id)).status,
+      404,
+    );
+    await transition(dir, "draft");
+    await success(tea, "grades", { ...grade, score: 9 });
+    await transition(tea, "submitted");
+    await transition(dir, "validated");
+    await transition(dir, "published");
+    const reports = (await view(stu)).reports;
+    assert.equal(reports[0].revision, 2);
+    assert.deepEqual(
+      reports.find((r) => r.id === report.id)?.snapshot,
+      report.snapshot,
+    );
+  });
+  await t.test(
+    "paiement partiel concurrent, reçu, solde et contrepassation",
+    async () => {
+      const p = {
+        invoiceId: invoice.id,
+        amount: 10000,
+        method: "Wave",
+        requestKey: randomUUID(),
+      };
+      assert.equal((await call(sec, "payments", p)).status, 403);
+      assert.equal((await call(tea, "documents/export/students")).status, 403);
+      const [x, y] = await Promise.all([
+        success(cash, "payments", p),
+        success(cash, "payments", p),
+      ]);
+      assert.equal(x.id, y.id);
+      assert.equal(
+        (await view(parent)).invoices.find((i) => i.id === invoice.id)?.balance,
+        15000,
+      );
+      assert.equal(
+        (await call(parent, "documents/receipt/" + x.id)).status,
+        200,
+      );
+      assert.equal(
+        (await call(parent2, "documents/receipt/" + x.id)).status,
+        404,
+      );
+      assert.equal(
+        (
+          await call(cash, "payments", {
+            ...p,
+            amount: 16000,
+            requestKey: randomUUID(),
+          })
+        ).status,
+        400,
+      );
+      await success(cash, "payments/" + x.id + "/reverse", {});
+      assert.equal(
+        (await view(parent)).invoices.find((i) => i.id === invoice.id)?.balance,
+        25000,
+      );
+    },
+  );
+  await t.test("présence sans doublon, refus de conflit horaire", async () => {
+    const att = {
+      enrollmentId: child.id,
+      date: "2026-11-20",
+      slot: "Matin",
+      status: "late",
+    };
+    await success(tea, "attendance", att);
+    await success(tea, "attendance", { ...att, status: "absent" });
+    assert.equal(
+      (await view(parent)).attendance.filter(
+        (e) =>
+          e.enrollmentId === child.id &&
+          e.date === att.date &&
+          e.slot === "Matin",
+      ).length,
+      1,
+    );
+    const lesson = d.lessons[0];
+    assert.equal((await call(dir, "timetable", lesson)).status, 400);
+  });
+  await t.test(
+    "import contrôlé, transfert sans double facturation",
+    async () => {
+      const body = { classId: c.id, csv: "Prénom;Nom;2020-01-01" };
+      assert.equal((await success(sec, "enrollments/import", body)).valid, 1);
+      await success(sec, "enrollments/import", { ...body, commit: true });
+      assert.equal(
+        (await success(sec, "enrollments/import", body)).errors.length,
+        1,
+      );
+      const email = randomUUID() + "@example.invalid",
+        password = randomUUID();
+      await success(admin, "users", {
+        name: "Élève transféré",
+        email,
+        password,
+        role: "student",
+        studentId: created.studentId,
+      });
+      const studentSession = await call("", "auth/login", { email, password });
+      assert.ok(studentSession.ok);
+      const studentCookie = studentSession.headers
+        .get("set-cookie")!
+        .split(";")[0];
+      const material = await db.privateFile.create({
+        data: {
+          kind: "course",
+          ownerId: a.id,
+          title: "Support fictif",
+          mime: "application/pdf",
+          bytes: Buffer.from("%PDF-"),
+        },
+      });
+      assert.equal(
+        (await call(studentCookie, "files/" + material.id)).status,
+        200,
+      );
+      const target = d.classes.find((x) => x.id !== c.id)!;
+      await success(sec, "enrollments/" + created.id + "/transfer", {
+        classId: target.id,
+      });
+      const moved = await view(studentCookie);
+      assert.deepEqual(
+        moved.classes.map((cls) => cls.id),
+        [target.id],
+      );
+      assert.ok(moved.enrollments.some((e) => e.id === created.id));
+      assert.ok(!moved.homework.some((h) => h.assignmentId === a.id));
+      assert.ok(!moved.files.some((f) => f.id === material.id));
+      assert.equal(
+        (await call(studentCookie, "files/" + material.id)).status,
+        403,
+      );
+      const v = await view(admin);
+      assert.equal(
+        v.enrollments.filter(
+          (e) => e.studentId === created.studentId && e.active,
+        ).length,
+        1,
+      );
+      assert.equal(
+        v.enrollments.filter((e) => e.studentId === created.studentId).length,
+        2,
+      );
+    },
+  );
+  await t.test(
+    "gestion des classes, des utilisateurs et restauration des paramètres",
+    async () => {
+      const cls = await success(dir, "classes", {
+        name: "Atelier fictif",
+        levelId: c.levelId,
+        yearId: d.year.id,
+        capacity: 10,
+      });
+      const edit = "classes/" + cls.id + "/edit",
+        drop = "classes/" + cls.id + "/delete";
+      const changes = {
+        name: "Atelier corrigé",
+        levelId: c.levelId,
+        capacity: null,
+      };
+      assert.equal((await call(sec, edit, changes)).status, 403);
+      await success(dir, edit, changes);
+      const updated = (await view(dir)).classes.find(
+        (row) => row.id === cls.id,
+      )!;
+      assert.equal(updated.name, changes.name);
+      assert.equal(updated.capacity, null);
+      assert.equal((await call(sec, drop, {})).status, 403);
+      await success(dir, drop, {});
+      assert.ok(!(await view(dir)).classes.some((row) => row.id === cls.id));
+      assert.equal(
+        (await call(dir, "classes/" + c.id + "/delete", {})).status,
+        400,
+      );
+      assert.equal(
+        (
+          await call(dir, "classes/" + c.id + "/edit", {
+            ...changes,
+            capacity: 1,
+          })
+        ).status,
+        400,
+      );
+      const email = randomUUID() + "@example.invalid",
+        password = randomUUID();
+      const createdUser = await success(admin, "users", {
+        name: "Compte de démo",
+        email,
+        password,
+        role: "secretary",
+      });
+      const route = "users/" + createdUser.id;
+      const cookie = (await call("", "auth/login", { email, password })).headers
+        .get("set-cookie")!
+        .split(";")[0];
+      assert.equal(
+        (
+          await call(admin, "users", {
+            name: "Doublon",
+            email: randomUUID() + "@example.invalid",
+            password,
+            role: "student",
+            studentId: child.studentId,
+          })
+        ).status,
+        400,
+      );
+      assert.ok((await view(stu)).enrollments.some((e) => e.id === child.id));
+      const editedEmail = randomUUID() + "@example.invalid";
+      await success(admin, route + "/edit", {
+        name: "Secrétaire de recette",
+        email: editedEmail,
+      });
+      assert.equal(
+        (await success(cookie, "auth/me")).name,
+        "Secrétaire de recette",
+      );
+      assert.equal((await call(dir, route + "/delete", {})).status, 403);
+      assert.equal(
+        (await call(admin, "users/" + d.user.id + "/delete", {})).status,
+        400,
+      );
+      await success(admin, route + "/delete", {});
+      assert.equal((await call(cookie, "auth/me")).status, 401);
+      assert.equal((await call(admin, route + "/toggle", {})).status, 404);
+      assert.ok(
+        !(await view(admin)).users.some((row) => row.id === createdUser.id),
+      );
+      await success(admin, "users", {
+        name: "Nouvel utilisateur",
+        email: editedEmail,
+        password,
+        role: "secretary",
+      });
+      const defaults = {
+        name: d.org.name,
+        address: d.org.address,
+        phone: d.org.phone,
+      };
+      await success(admin, "settings", {
+        name: "Démonstration",
+        address: "Adresse temporaire",
+        phone: "000",
+      });
+      assert.equal(
+        (await call(sec, "settings/restore-school", {})).status,
+        403,
+      );
+      await success(admin, "settings/restore-school", {});
+      const restored = (await view(admin)).org;
+      for (const key of ["name", "address", "phone"] as const)
+        assert.equal(restored[key], defaults[key]);
+      assert.equal((await call(dir, "settings/restore-logo", {})).status, 403);
+      await success(admin, "settings/restore-logo", {});
+      assert.equal((await view(admin)).org.useOriginalLogo, true);
+    },
+  );
+  await t.test("session révoquée, contrôle CSRF appliqué", async () => {
+    const p = d.users.find((u) => u.email.startsWith("parent2@"))!;
+    await success(admin, "users/" + p.id + "/toggle", {});
+    assert.equal((await call(parent2, "auth/me")).status, 401);
+    assert.equal(
+      (
+        await fetch(base + "/auth/logout", {
+          method: "POST",
+          headers: { cookie: sec },
+        })
+      ).status,
+      403,
+    );
+  });
+});

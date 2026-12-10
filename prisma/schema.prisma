@@ -1,0 +1,498 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+}
+model Organization {
+  useOriginalLogo Boolean @default(false)
+  announcements Announcement[]
+  permissionOverrides PermissionOverride[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  name String
+  address String
+  phone String
+  settings Json
+  users User[]
+  years AcademicYear[]
+}
+model User {
+  deletedAt DateTime?
+  staffProfile StaffProfile?
+  salaries Salary[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  email String @unique
+  name String
+  hash String
+  role String
+  directionScope String?
+  active Boolean @default(true)
+  mustChange Boolean @default(true)
+  demo Boolean @default(false)
+  org Organization @relation(fields:[orgId],references:[id])
+  orgId String
+  sessions Session[]
+  teaching TeachingAssignment[]
+  children StudentParent[]
+  student Student?
+  notifications Notification[]
+  sent Message[] @relation("sender")
+  received Message[] @relation("recipient")
+}
+model Session {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  token String @unique
+  user User @relation(fields:[userId],references:[id])
+  userId String
+  expires DateTime
+}
+model AuditLog {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  actor String
+  action String
+  resource String
+  @@index([createdAt])
+}
+model AcademicYear {
+  schedules FeeSchedule[]
+  transfers CashTransfer[]
+  historicalBatches HistoricalFinanceBatch[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  name String @unique
+  active Boolean @default(false)
+  org Organization @relation(fields:[orgId],references:[id])
+  orgId String
+  periods AcademicPeriod[]
+  classes Classroom[]
+}
+model AcademicPeriod {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  name String
+  start DateTime
+  end DateTime
+  year AcademicYear @relation(fields:[yearId],references:[id])
+  yearId String
+  assessments Assessment[]
+  reports ReportCard[]
+}
+model GradeLevel {
+  schedules FeeSchedule[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  name String @unique
+  cycle String
+  classes Classroom[]
+  fee Int @default(0)
+}
+model Classroom {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  name String
+  level GradeLevel @relation(fields:[levelId],references:[id])
+  levelId String
+  year AcademicYear @relation(fields:[yearId],references:[id])
+  yearId String
+  capacity Int?
+  enrollments Enrollment[]
+  assignments TeachingAssignment[]
+  announcements Announcement[]
+  @@unique([yearId,name])
+}
+model Student {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  matricule String @unique
+  firstName String
+  lastName String
+  birthDate DateTime
+  contact String?
+  sex String?
+  address String?
+  postalCode String?
+  city String?
+  legalGuardians LegalGuardian[]
+  archived Boolean @default(false)
+  user User? @relation(fields:[userId],references:[id])
+  userId String? @unique
+  parents StudentParent[]
+  enrollments Enrollment[]
+}
+model LegalGuardian {
+  id String @id @default(cuid())
+  studentId String
+  student Student @relation(fields:[studentId],references:[id],onDelete:Cascade)
+  relationship String
+  firstName String
+  lastName String
+  address String?
+  postalCode String?
+  municipality String?
+  homePhone String?
+  mobilePhone String?
+  workPhone String?
+  @@index([studentId])
+}
+model StudentParent {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  student Student @relation(fields:[studentId],references:[id])
+  studentId String
+  parent User @relation(fields:[parentId],references:[id])
+  parentId String
+  @@unique([studentId,parentId])
+}
+model Enrollment {
+  dailyCare DailyCare[]
+  historicalEntries HistoricalFinanceEntry[]
+  services ServiceAssignment[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  student Student @relation(fields:[studentId],references:[id])
+  studentId String
+  classroom Classroom @relation(fields:[classId],references:[id])
+  classId String
+  yearId String
+  active Boolean @default(true)
+  invoice Invoice?
+  grades Grade[]
+  attendance Attendance[]
+  reports ReportCard[]
+  @@unique([studentId,classId])
+  @@index([studentId,yearId])
+}
+model TeachingAssignment {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  teacher User @relation(fields:[teacherId],references:[id])
+  teacherId String
+  classroom Classroom @relation(fields:[classId],references:[id])
+  classId String
+  subject String
+  assessments Assessment[]
+  lessons Timetable[]
+  homework Homework[]
+  @@unique([teacherId,classId,subject])
+}
+model Timetable {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  assignment TeachingAssignment @relation(fields:[assignmentId],references:[id])
+  assignmentId String
+  room String
+  day Int
+  start Int
+  end Int
+  published Boolean @default(true)
+}
+model Attendance {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  enrollmentId String
+  date String
+  slot String
+  status String
+  reason String?
+  @@unique([enrollmentId,date,slot])
+}
+model Assessment {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  title String
+  assignment TeachingAssignment @relation(fields:[assignmentId],references:[id])
+  assignmentId String
+  period AcademicPeriod @relation(fields:[periodId],references:[id])
+  periodId String
+  scale Float
+  weight Float
+  status String @default("draft")
+  grades Grade[]
+}
+model Grade {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  assessment Assessment @relation(fields:[assessmentId],references:[id])
+  assessmentId String
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  enrollmentId String
+  score Float?
+  state String
+  comment String?
+  acquisition String?
+  @@unique([assessmentId,enrollmentId])
+}
+model ReportCard {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  enrollmentId String
+  period AcademicPeriod @relation(fields:[periodId],references:[id])
+  periodId String
+  snapshot Json
+  revision Int
+  @@unique([enrollmentId,periodId,revision])
+}
+model Invoice {
+  lines InvoiceLine[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  enrollmentId String @unique
+  amount Int
+  discount Int @default(0)
+  due DateTime?
+  payments Payment[]
+}
+model Payment {
+  allocations PaymentAllocation[]
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  invoice Invoice @relation(fields:[invoiceId],references:[id])
+  invoiceId String
+  amount Int
+  method String
+  payer String?
+  requestKey String @unique
+  reference String @unique
+  reversalOf String? @unique
+}
+model PaymentAllocation {
+  paymentId String
+  payment Payment @relation(fields:[paymentId],references:[id],onDelete:Restrict)
+  invoiceLineId String
+  invoiceLine InvoiceLine @relation(fields:[invoiceLineId],references:[id],onDelete:Restrict)
+  amount Int
+  @@id([paymentId,invoiceLineId])
+  @@index([invoiceLineId])
+}
+model Expense {
+  salary Salary?
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  title String
+  category String
+  amount Int
+  eventDate DateTime?
+  quantity Int?
+  unitPrice Int?
+  recordedBy String?
+  yearId String
+}
+model CashTransfer {
+  id String @id @default(cuid())
+  date DateTime
+  reason String
+  person String
+  destination String
+  amount Int
+  yearId String
+  year AcademicYear @relation(fields:[yearId],references:[id])
+  @@index([yearId,date])
+}
+model Announcement {
+  org Organization? @relation(fields:[orgId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  orgId String?
+  @@index([orgId])
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  title String
+  body String
+  classroom Classroom? @relation(fields:[classId],references:[id],onDelete:Restrict)
+  classId String?
+  cycle String?
+  notifications Notification[]
+}
+model Notification {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  announcement Announcement @relation(fields:[announcementId],references:[id])
+  announcementId String
+  user User @relation(fields:[userId],references:[id])
+  userId String
+  read Boolean @default(false)
+  @@unique([announcementId,userId])
+}
+model Message {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sender User @relation("sender",fields:[senderId],references:[id])
+  senderId String
+  recipient User @relation("recipient",fields:[recipientId],references:[id])
+  recipientId String
+  body String
+}
+model Homework {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  assignment TeachingAssignment @relation(fields:[assignmentId],references:[id])
+  assignmentId String
+  title String
+  body String
+  due DateTime
+}
+
+model PrivateFile {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  kind String
+  ownerId String
+  title String
+  mime String
+  bytes Bytes
+  @@index([kind,ownerId])
+}
+model StaffProfile {
+  user User @relation(fields:[userId],references:[id])
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId String @unique
+  contract String
+  availability String
+}
+
+model FeeSchedule {
+  services ServiceAssignment[]
+  category String @default("scolarite")
+  validated Boolean @default(false)
+  level GradeLevel @relation(fields:[levelId],references:[id])
+  year AcademicYear @relation(fields:[yearId],references:[id])
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  levelId String
+  yearId String
+  title String
+  amount Int
+  due DateTime
+  @@unique([levelId,yearId,title])
+}
+model InvoiceLine {
+  service ServiceAssignment?
+  category String @default("scolarite")
+  allocations PaymentAllocation[]
+  invoice Invoice @relation(fields:[invoiceId],references:[id])
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  invoiceId String
+  title String
+  amount Int
+  due DateTime
+  @@index([invoiceId])
+}
+model Salary {
+  staff User @relation(fields:[staffId],references:[id])
+  expense Expense @relation(fields:[expenseId],references:[id])
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  staffId String
+  month String
+  expenseId String @unique
+  @@unique([staffId,month])
+}
+
+model PermissionOverride {
+ org Organization @relation(fields:[orgId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ orgId String
+ id String @id @default(cuid())
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ role String
+ capability String
+ denied Boolean @default(true)
+ @@unique([orgId,role,capability])
+}
+
+model ServiceAssignment {
+  id String @id @default(cuid())
+  enrollmentId String
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  scheduleId String
+  schedule FeeSchedule @relation(fields:[scheduleId],references:[id])
+  invoiceLineId String @unique
+  invoiceLine InvoiceLine @relation(fields:[invoiceLineId],references:[id])
+  createdAt DateTime @default(now())
+  fulfilledAt DateTime?
+  @@unique([enrollmentId,scheduleId])
+}
+
+model HistoricalFinanceBatch {
+  id String @id @default(cuid())
+  yearId String
+  year AcademicYear @relation(fields:[yearId],references:[id])
+  source String
+  fingerprint String
+  workbookHash String
+  approvedBy String
+  createdAt DateTime @default(now())
+  reversedAt DateTime?
+  rows HistoricalFinanceEntry[]
+  @@unique([yearId,source])
+  @@unique([yearId,workbookHash])
+}
+
+model HistoricalFinanceEntry {
+  id String @id @default(cuid())
+  batchId String
+  batch HistoricalFinanceBatch @relation(fields:[batchId],references:[id])
+  enrollmentId String?
+  enrollment Enrollment? @relation(fields:[enrollmentId],references:[id])
+  sheet String
+  coordinate String
+  period String?
+  category String
+  amount Int
+  date DateTime?
+  description String?
+  person String?
+  destination String?
+  quantity Int?
+  unitPrice Int?
+  @@unique([batchId,sheet,coordinate])
+}
+
+model DailyCare {
+  id String @id @default(cuid())
+  enrollmentId String
+  enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
+  date String
+  meal String?
+  rest String?
+  observation String?
+  recordedBy String
+  updatedAt DateTime @updatedAt
+  @@unique([enrollmentId,date])
+}

@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+.pgdata
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+*.enc
+test-results
+private/
+**/*.xlsx
+**/*.xls
+**/*.xlsm
+**/*.pdf

@@ -1,0 +1,43 @@
+{
+  "name": "aimee-school-management",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "db:start": "node scripts/postgres.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "tsx prisma/seed.ts",
+    "dev": "node scripts/dev.mjs",
+    "build": "turbo run build",
+    "typecheck": "tsc --noEmit -p apps/api && tsc --noEmit -p apps/web",
+    "lint": "eslint apps prisma scripts packages",
+    "test": "npm run build -w @aimee/api && node scripts/test.mjs",
+    "db:generate": "node scripts/generate.mjs",
+    "test:e2e": "npm run build && node scripts/test.mjs --browser",
+    "db:init": "tsx scripts/initialize.ts"
+  },
+  "packageManager": "npm@11.19.1",
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.5.0",
+    "@prisma/client": "^7.5.0",
+    "bcryptjs": "^3.0.0",
+    "dotenv": "^17.0.0",
+    "pg": "^8.16.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "embedded-postgres": "19.0.0-beta.20",
+    "eslint": "^9.0.0",
+    "prettier": "^3.10.1",
+    "prisma": "^7.5.0",
+    "tsx": "^4.20.0",
+    "turbo": "^2.5.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.0.0"
+  }
+}

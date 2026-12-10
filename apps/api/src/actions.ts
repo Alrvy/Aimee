@@ -1,0 +1,1232 @@
+import { schoolDefaults } from "../../../packages/types/school-defaults";
+import { schoolRoles } from "../../../packages/types/permissions";
+import { gradingRules } from "../../../packages/types/evaluation";
+import type { Prisma, User } from "@prisma/client";
+import {
+  Controller,
+  Body,
+  Post,
+  Param,
+  Req,
+  BadRequestException,
+  ForbiddenException,
+} from "@nestjs/common";
+import { Request } from "express";
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { hash } from "bcryptjs";
+import { db } from "../../../packages/config/db";
+import {
+  actor,
+  allow,
+  atomic,
+  audit,
+  assigned,
+  enrollAccess,
+  yearAccess,
+  scope,
+  management,
+  finance,
+} from "./access";
+import { average, balance } from "../../../packages/utils/school";
+const str = z.string().trim().min(1).max(180),
+  id = str,
+  amount = z.coerce.number().int().positive().max(1000000000);
+const date = z.iso.date(),
+  roles = z.enum(schoolRoles);
+function invalid(msg: string): never {
+  throw new BadRequestException(msg);
+}
+async function otherAdminAvailable(
+  t: Prisma.TransactionClient,
+  u: User,
+  id: string,
+) {
+  // Recheck in the serializable transaction, including concurrent removals.
+  if (
+    !(await t.user.count({
+      where: {
+        orgId: u.orgId,
+        id: { not: id },
+        role: "admin",
+        active: true,
+        deletedAt: null,
+      },
+    }))
+  )
+    invalid("Un administrateur actif doit rester disponible");
+}
+export const enrollmentInput = z.object({
+  studentId: id.optional(),
+  firstName: str.optional(),
+  lastName: str.optional(),
+  birthDate: date.optional(),
+  contact: str.optional(),
+  sex: z.enum(["F", "M"]).optional(),
+  address: str.optional(),
+  postalCode: str.optional(),
+  city: str.optional(),
+  classId: id,
+  parentId: id.optional(),
+  discount: z.coerce.number().int().min(0).default(0),
+});
+export async function enrol(
+  t: Prisma.TransactionClient,
+  u: User,
+  v: z.infer<typeof enrollmentInput>,
+) {
+  const c = await t.classroom.findUniqueOrThrow({
+    where: { id: v.classId, year: { orgId: u.orgId } },
+    include: { level: true },
+  });
+  if (
+    c.capacity &&
+    (await t.enrollment.count({ where: { classId: c.id, active: true } })) >=
+      c.capacity
+  )
+    invalid("Classe complète");
+  const schedule = await t.feeSchedule.findMany({
+    where: {
+      levelId: c.levelId,
+      yearId: c.yearId,
+      validated: true,
+      category: { in: ["inscription", "scolarite"] },
+    },
+    orderBy: { due: "asc" },
+  });
+  const total = schedule.length
+    ? schedule.reduce((a, b) => a + b.amount, 0)
+    : u.demo
+      ? c.level.fee
+      : 0;
+  if (total > 2147483647) invalid("Total des échéances trop élevé");
+  if (v.discount > total) invalid("Remise trop élevée");
+  let student = v.studentId
+    ? await t.student.findUniqueOrThrow({
+        where: { id: v.studentId, enrollments: { some: scope(u) } },
+      })
+    : null;
+  if (!student) {
+    if (
+      !v.firstName ||
+      !v.lastName ||
+      !v.birthDate ||
+      v.birthDate > new Date().toISOString().slice(0, 10)
+    )
+      invalid("Vérifiez l’identité et la date de naissance");
+    if (
+      await t.student.findFirst({
+        where: {
+          enrollments: { some: scope(u) },
+          firstName: { equals: v.firstName, mode: "insensitive" },
+          lastName: { equals: v.lastName, mode: "insensitive" },
+          birthDate: new Date(v.birthDate),
+        },
+      })
+    )
+      invalid("Dossier existant · utilisez la réinscription");
+    student = await t.student.create({
+      data: {
+        matricule: "AIMEE-" + randomUUID().slice(0, 8).toUpperCase(),
+        firstName: v.firstName,
+        lastName: v.lastName,
+        birthDate: new Date(v.birthDate),
+        contact: v.contact,
+        sex: v.sex,
+        address: v.address,
+        postalCode: v.postalCode,
+        city: v.city,
+      },
+    });
+  }
+  if (student.archived) invalid("Dossier archivé");
+  if (v.parentId) {
+    if (
+      !(await t.user.count({
+        where: { id: v.parentId, orgId: u.orgId, role: "parent", active: true },
+      }))
+    )
+      invalid("Parent invalide");
+    await t.studentParent.upsert({
+      where: {
+        studentId_parentId: { studentId: student.id, parentId: v.parentId },
+      },
+      create: { studentId: student.id, parentId: v.parentId },
+      update: {},
+    });
+  }
+  const previous = await t.enrollment.findFirst({
+    where: { studentId: student.id, yearId: c.yearId, active: true },
+  });
+  if (previous) invalid("Élève déjà inscrit cette année");
+  const e = await t.enrollment.create({
+    data: {
+      studentId: student.id,
+      classId: c.id,
+      yearId: c.yearId,
+      invoice:
+        total > 0
+          ? {
+              create: {
+                amount: total,
+                discount: v.discount,
+                due: schedule[0]?.due,
+                lines: {
+                  create: schedule.map((s) => ({
+                    title: s.title,
+                    category: s.category,
+                    amount: s.amount,
+                    due: s.due,
+                  })),
+                },
+              },
+            }
+          : undefined,
+    },
+  });
+  await audit(t, u, "inscription", e.id);
+  return e;
+}
+@Controller()
+export class ActionsController {
+  @Post("enrollments") async enroll(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, ...management);
+    const v = enrollmentInput.parse(body);
+    return atomic((t) => enrol(t, u, v));
+  }
+  @Post("students/:id/archive") async archive(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, ...management);
+    return atomic(async (t) => {
+      await t.student.update({
+        where: { id, enrollments: { some: scope(u) } },
+        data: { archived: true },
+      });
+      await t.enrollment.updateMany({
+        where: { studentId: id, ...scope(u) },
+        data: { active: false },
+      });
+      return audit(t, u, "archivage", id);
+    });
+  }
+  @Post("assessments") async assessment(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director", "teacher");
+    const v = z
+      .object({
+        title: str,
+        assignmentId: id,
+        periodId: id,
+        scale: z.coerce.number().positive().max(1000),
+        weight: z.coerce.number().positive().max(100),
+      })
+      .parse(body);
+    const a = await assigned(u, v.assignmentId);
+    if (
+      !(await db.classroom.count({
+        where: {
+          id: a.classId,
+          year: { periods: { some: { id: v.periodId } } },
+        },
+      }))
+    )
+      invalid("Période incompatible");
+    return db.assessment.create({ data: v });
+  }
+  @Post("grades") async grade(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin", "director", "teacher");
+    const v = z
+      .object({
+        assessmentId: id,
+        enrollmentId: id,
+        state: z.enum(["scored", "absent", "exempt", "missing", "competency"]),
+        score: z.coerce.number().nonnegative().optional(),
+        comment: str.optional(),
+        acquisition: str.optional(),
+      })
+      .parse(body);
+    return atomic(async (t) => {
+      const a = await t.assessment.findUniqueOrThrow({
+        where: {
+          id: v.assessmentId,
+          assignment: { classroom: { year: { orgId: u.orgId } } },
+        },
+        include: { assignment: true },
+      });
+      if (u.role === "teacher" && a.assignment.teacherId !== u.id)
+        throw new ForbiddenException();
+      if (a.status !== "draft") invalid("Évaluation verrouillée");
+      if (
+        !(await t.enrollment.count({
+          where: {
+            id: v.enrollmentId,
+            classId: a.assignment.classId,
+            active: true,
+          },
+        }))
+      )
+        invalid("Élève hors classe");
+      if (v.state === "scored" && (v.score === undefined || v.score > a.scale))
+        invalid("Note hors barème");
+      if (v.state === "competency" && !v.acquisition && !v.comment)
+        invalid("Précisez le niveau acquis");
+      if (v.acquisition) {
+        const rules = gradingRules(
+          (
+            await t.organization.findUniqueOrThrow({
+              where: { id: u.orgId },
+              select: { settings: true },
+            })
+          ).settings,
+        );
+        if (
+          v.state !== "competency" ||
+          !rules.competencies.includes(v.acquisition)
+        )
+          invalid("Niveau de compétence invalide");
+      }
+      const data = {
+        ...v,
+        comment: v.comment ?? null,
+        acquisition: v.state === "competency" ? (v.acquisition ?? null) : null,
+        score: v.state === "scored" ? v.score : null,
+      };
+      const g = await t.grade.upsert({
+        where: {
+          assessmentId_enrollmentId: {
+            assessmentId: a.id,
+            enrollmentId: v.enrollmentId,
+          },
+        },
+        update: data,
+        create: data,
+      });
+      await audit(t, u, "note", g.id);
+      return g;
+    });
+  }
+  @Post("assessments/:id/status") async status(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    const next = z
+      .object({
+        status: z.enum(["submitted", "validated", "published", "draft"]),
+      })
+      .parse(body).status;
+    allow(
+      u,
+      ...(next === "submitted"
+        ? ["admin", "director", "teacher"]
+        : ["admin", "director"]),
+    );
+    return atomic(async (t) => {
+      const a = await t.assessment.findUniqueOrThrow({
+        where: { id, assignment: { classroom: { year: { orgId: u.orgId } } } },
+        include: { assignment: true, grades: true },
+      });
+      if (u.role === "teacher" && a.assignment.teacherId !== u.id)
+        throw new ForbiddenException();
+      if (
+        {
+          draft: "published",
+          submitted: "draft",
+          validated: "submitted",
+          published: "validated",
+        }[next] !== a.status ||
+        !a.grades.length
+      )
+        invalid("Transition impossible");
+      await t.assessment.update({ where: { id }, data: { status: next } });
+      const rules = gradingRules(
+        (
+          await t.organization.findUniqueOrThrow({
+            where: { id: u.orgId },
+            select: { settings: true },
+          })
+        ).settings,
+      );
+      if (next === "published")
+        for (const g of a.grades) {
+          const all = await t.grade.findMany({
+            where: {
+              enrollmentId: g.enrollmentId,
+              assessment: { periodId: a.periodId, status: "published" },
+            },
+            include: { assessment: { include: { assignment: true } } },
+          });
+          const rows = all.map((r) => ({
+            title: r.assessment.title,
+            subject: r.assessment.assignment.subject,
+            state: r.state,
+            score: r.score,
+            scale: r.assessment.scale,
+            weight: r.assessment.weight,
+            comment: r.comment,
+            acquisition: r.acquisition,
+          }));
+          const enrollment = await t.enrollment.findUniqueOrThrow({
+            where: { id: g.enrollmentId },
+            include: {
+              student: true,
+              classroom: { include: { level: true, year: true } },
+            },
+          });
+          const period = await t.academicPeriod.findUniqueOrThrow({
+            where: { id: a.periodId },
+          });
+          const records = await t.attendance.findMany({
+            where: {
+              enrollmentId: g.enrollmentId,
+              date: {
+                gte: period.start.toISOString().slice(0, 10),
+                lte: period.end.toISOString().slice(0, 10),
+              },
+            },
+            select: { status: true },
+          });
+          const identity = {
+            student:
+              enrollment.student.firstName + " " + enrollment.student.lastName,
+            matricule: enrollment.student.matricule,
+            classroom: enrollment.classroom.name,
+            cycle: enrollment.classroom.level.cycle,
+            year: enrollment.classroom.year.name,
+            period: period.name,
+          };
+          const attendance = {
+            total: records.length,
+            absent: records.filter((r) => r.status === "absent").length,
+            late: records.filter((r) => r.status === "late").length,
+          };
+          await t.reportCard.create({
+            data: {
+              enrollmentId: g.enrollmentId,
+              periodId: a.periodId,
+              snapshot: {
+                identity,
+                attendance,
+                rows,
+                average: average(rows, rules.precision),
+              },
+              revision:
+                1 +
+                (await t.reportCard.count({
+                  where: { enrollmentId: g.enrollmentId, periodId: a.periodId },
+                })),
+            },
+          });
+        }
+      return audit(t, u, "évaluation." + next, id);
+    });
+  }
+  @Post("attendance") async attendance(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "teacher", "supervisor", "admin", "director");
+    const v = z
+      .object({
+        enrollmentId: id,
+        date,
+        slot: str,
+        status: z.enum(["present", "absent", "late"]),
+        reason: z.string().max(500).optional(),
+      })
+      .parse(body);
+    await enrollAccess(u, v.enrollmentId);
+    return atomic(async (t) => {
+      const a = await t.attendance.upsert({
+        where: {
+          enrollmentId_date_slot: {
+            enrollmentId: v.enrollmentId,
+            date: v.date,
+            slot: v.slot,
+          },
+        },
+        create: v,
+        update: v,
+      });
+      await audit(t, u, "présence", a.id);
+      return a;
+    });
+  }
+  @Post("payments") async pay(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    const v = z
+      .object({
+        invoiceId: id,
+        amount,
+        payer: z.string().trim().min(1).max(120).optional(),
+        advance: z.enum(["true", "false"]).optional(),
+        method: z.enum([
+          "Espèces",
+          "Orange Money",
+          "Wave",
+          "Moov Money",
+          "Virement",
+          "Autre",
+        ]),
+        requestKey: z.uuid(),
+      })
+      .parse(body);
+    return atomic(async (t) => {
+      const old = await t.payment.findUnique({
+        where: { requestKey: v.requestKey, invoice: { enrollment: scope(u) } },
+      });
+      if (old) {
+        if (
+          old.invoiceId !== v.invoiceId ||
+          old.amount !== v.amount ||
+          old.method !== v.method ||
+          old.payer !== (v.payer ?? null)
+        )
+          invalid("Clé déjà utilisée");
+        return old;
+      }
+      const inv = await t.invoice.findUniqueOrThrow({
+        where: { id: v.invoiceId, enrollment: scope(u) },
+        include: {
+          payments: true,
+          lines: {
+            orderBy: [{ due: "asc" }, { id: "asc" }],
+            include: { allocations: true },
+          },
+        },
+      });
+      const due = Math.max(0, balance(inv));
+      if (v.amount > due && v.advance !== "true")
+        invalid("Le paiement dépasse le solde dû");
+      const { invoiceId, amount, payer, method, requestKey } = v;
+      const p = await t.payment.create({
+        data: {
+          invoiceId,
+          amount,
+          payer,
+          method,
+          requestKey,
+          reference: "REC-" + randomUUID().toUpperCase(),
+        },
+      });
+      let remaining = Math.min(v.amount, due);
+      let untracked =
+        inv.payments.reduce((sum, p) => sum + p.amount, 0) -
+        inv.lines
+          .flatMap((line) => line.allocations)
+          .reduce((sum, entry) => sum + entry.amount, 0);
+      for (const line of inv.lines) {
+        if (!remaining) break;
+        const allocated = line.allocations.reduce(
+          (sum, entry) => sum + entry.amount,
+          0,
+        );
+        const open = Math.max(0, line.amount - allocated);
+        const earlier = Math.min(open, Math.max(0, untracked));
+        untracked -= earlier;
+        const value = Math.min(remaining, open - earlier);
+        if (!value) continue;
+        await t.paymentAllocation.create({
+          data: { paymentId: p.id, invoiceLineId: line.id, amount: value },
+        });
+        remaining -= value;
+      }
+      await audit(t, u, "paiement", p.id);
+      return p;
+    });
+  }
+  @Post("payments/:id/reverse") async reverse(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    return atomic(async (t) => {
+      const old = await t.payment.findUniqueOrThrow({
+        where: { id, invoice: { enrollment: scope(u) } },
+        include: { allocations: true },
+      });
+      if (old.amount <= 0) invalid("Écriture invalide");
+      const r = await t.payment.upsert({
+        where: { reversalOf: id },
+        create: {
+          invoiceId: old.invoiceId,
+          reversalOf: id,
+          amount: -old.amount,
+          method: old.method,
+          payer: old.payer,
+          allocations: {
+            create: old.allocations.map(({ invoiceLineId, amount }) => ({
+              invoiceLineId,
+              amount: -amount,
+            })),
+          },
+          reference: "ANN-" + randomUUID(),
+          requestKey: randomUUID(),
+        },
+        update: {},
+      });
+      await audit(t, u, "contrepassation", r.id);
+      return r;
+    });
+  }
+  @Post("expenses") async expense(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    const fields = z.object({ yearId: id, title: str, category: str });
+    const v = fields
+      .extend({
+        eventDate: date,
+        quantity: amount,
+        unitPrice: z.coerce.number().int().nonnegative().max(1e9),
+      })
+      .safeParse(body);
+    const data = v.success
+      ? {
+          ...v.data,
+          eventDate: new Date(v.data.eventDate),
+          amount: v.data.quantity * v.data.unitPrice,
+        }
+      : u.demo
+        ? fields.extend({ amount }).parse(body)
+        : (() => {
+            throw v.error;
+          })();
+    if (!Number.isSafeInteger(data.amount) || data.amount > 2147483647)
+      invalid("Total de la dépense trop élevé");
+    return atomic(async (t) => {
+      await yearAccess(u, data.yearId, t);
+      const e = await t.expense.create({ data: { ...data, recordedBy: u.id } });
+      await audit(t, u, "dépense", e.id);
+      return e;
+    });
+  }
+  @Post("attendance/care") async recordCare(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "teacher");
+    const v = z
+      .object({
+        enrollmentId: id,
+        date,
+        meal: str.optional(),
+        rest: str.optional(),
+        observation: z.string().trim().min(1).max(1000).optional(),
+      })
+      .parse(body);
+    if (!v.meal && !v.rest && !v.observation)
+      invalid("Renseignez le suivi de la journée");
+    return atomic(async (t) => {
+      await t.enrollment.findFirstOrThrow({
+        where: {
+          id: v.enrollmentId,
+          active: true,
+          AND: [
+            scope(u),
+            {
+              classroom: { level: { cycle: { in: ["Crèche", "Maternelle"] } } },
+            },
+          ],
+        },
+      });
+      const note = await t.dailyCare.upsert({
+        where: {
+          enrollmentId_date: { enrollmentId: v.enrollmentId, date: v.date },
+        },
+        create: { ...v, recordedBy: u.id },
+        update: {
+          meal: v.meal,
+          rest: v.rest,
+          observation: v.observation,
+          recordedBy: u.id,
+        },
+      });
+      await audit(t, u, "suivi.quotidien", note.id);
+      return note;
+    });
+  }
+  @Post("finance/services") async addService(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    const v = z.object({ enrollmentId: id, scheduleId: id }).parse(body);
+    return atomic(async (t) => {
+      const enrollment = await t.enrollment.findFirstOrThrow({
+        where: {
+          id: v.enrollmentId,
+          active: true,
+          classroom: { year: { orgId: u.orgId } },
+        },
+        include: { classroom: true },
+      });
+      const schedule = await t.feeSchedule.findFirstOrThrow({
+        where: {
+          id: v.scheduleId,
+          yearId: enrollment.yearId,
+          levelId: enrollment.classroom.levelId,
+          validated: true,
+          category: { in: ["cantine", "livres"] },
+        },
+      });
+      const existing = await t.serviceAssignment.findUnique({
+        where: { enrollmentId_scheduleId: v },
+      });
+      if (existing) return existing;
+      const invoice = await t.invoice.upsert({
+        where: { enrollmentId: enrollment.id },
+        create: { enrollmentId: enrollment.id, amount: 0, due: schedule.due },
+        update: {},
+      });
+      if (invoice.amount + schedule.amount > 2147483647)
+        invalid("Total des échéances trop élevé");
+      await t.invoice.update({
+        where: { id: invoice.id },
+        data: { amount: { increment: schedule.amount } },
+      });
+      const line = await t.invoiceLine.create({
+        data: {
+          invoiceId: invoice.id,
+          title: schedule.title,
+          category: schedule.category,
+          amount: schedule.amount,
+          due: schedule.due,
+        },
+      });
+      const entry = await t.serviceAssignment.create({
+        data: { ...v, invoiceLineId: line.id },
+      });
+      await audit(t, u, "service.attribution", entry.id);
+      return entry;
+    });
+  }
+  @Post("finance/services/:id/fulfil") async fulfilService(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    return atomic(async (t) => {
+      const entry = await t.serviceAssignment.findFirstOrThrow({
+        where: { id, enrollment: { classroom: { year: { orgId: u.orgId } } } },
+      });
+      if (entry.fulfilledAt) return entry;
+      const result = await t.serviceAssignment.update({
+        where: { id },
+        data: { fulfilledAt: new Date() },
+      });
+      await audit(t, u, "service.remis", id);
+      return result;
+    });
+  }
+  @Post("finance/transfers") async transfer(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    const v = z
+      .object({
+        yearId: id,
+        date,
+        reason: str,
+        person: str,
+        destination: str,
+        amount,
+      })
+      .parse(body);
+    return atomic(async (t) => {
+      await yearAccess(u, v.yearId, t);
+      const entry = await t.cashTransfer.create({
+        data: { ...v, date: new Date(v.date) },
+      });
+      await audit(t, u, "versement", entry.id);
+      return entry;
+    });
+  }
+  @Post("enrollments/:id/guardians") async addGuardian(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "secretary");
+    const v = z
+      .object({
+        relationship: str,
+        firstName: str,
+        lastName: str,
+        address: str.optional(),
+        postalCode: str.optional(),
+        municipality: str.optional(),
+        homePhone: str.optional(),
+        mobilePhone: str.optional(),
+        workPhone: str.optional(),
+      })
+      .parse(body);
+    const enrollment = await enrollAccess(u, id);
+    return atomic(async (t) => {
+      const guardian = await t.legalGuardian.create({
+        data: { ...v, studentId: enrollment.studentId },
+      });
+      await audit(t, u, "responsable.ajout", guardian.id);
+      return { id: guardian.id };
+    });
+  }
+  @Post("timetable") async lesson(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const v = z
+      .object({
+        assignmentId: id,
+        room: str,
+        day: z.coerce.number().int().min(1).max(7),
+        start: z.coerce.number().int().min(0).max(1439),
+        end: z.coerce.number().int().min(1).max(1440),
+      })
+      .parse(body);
+    if (v.start >= v.end) invalid("Créneau invalide");
+    return atomic(async (t) => {
+      const a = await t.teachingAssignment.findUniqueOrThrow({
+        where: { id: v.assignmentId, classroom: { year: { orgId: u.orgId } } },
+        include: { classroom: true },
+      });
+      if (
+        await t.timetable.count({
+          where: {
+            day: v.day,
+            start: { lt: v.end },
+            end: { gt: v.start },
+            assignment: { classroom: { yearId: a.classroom.yearId } },
+            OR: [
+              { room: v.room },
+              { assignment: { classId: a.classId } },
+              { assignment: { teacherId: a.teacherId } },
+            ],
+          },
+        })
+      )
+        invalid("Ce créneau est déjà occupé");
+      return t.timetable.create({ data: v });
+    });
+  }
+  @Post("homework") async homework(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "teacher", "admin", "director");
+    const v = z
+      .object({
+        assignmentId: id,
+        title: str,
+        body: z.string().min(1).max(8000),
+        due: date,
+      })
+      .parse(body);
+    await assigned(u, v.assignmentId);
+    return db.homework.create({ data: { ...v, due: new Date(v.due) } });
+  }
+  @Post("announcements") async news(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, ...management);
+    const v = z
+      .object({
+        title: str,
+        body: z.string().min(1).max(4000),
+        classId: id.optional(),
+        cycle: str.optional(),
+      })
+      .parse(body);
+    if (v.classId)
+      await db.classroom.findUniqueOrThrow({
+        where: { id: v.classId, year: { orgId: u.orgId } },
+        select: { id: true },
+      });
+    return db.announcement.create({ data: { ...v, orgId: u.orgId } });
+  }
+  @Post("announcements/:id/read") async read(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    const n = await db.announcement.findUniqueOrThrow({
+      where: { id, orgId: u.orgId },
+    });
+    if (u.role === "accountant" && (n.classId || n.cycle))
+      throw new ForbiddenException();
+    if (
+      ["teacher", "student", "parent"].includes(u.role) &&
+      (n.classId || n.cycle)
+    ) {
+      if (
+        !(await db.enrollment.count({
+          where: {
+            ...scope(u),
+            AND: [
+              ...(["student", "parent"].includes(u.role)
+                ? [{ active: true, student: { archived: false } }]
+                : []),
+              {
+                classId: n.classId || undefined,
+                classroom: { level: { cycle: n.cycle || undefined } },
+              },
+            ],
+          },
+        }))
+      )
+        throw new ForbiddenException();
+    }
+    return db.notification.upsert({
+      where: { announcementId_userId: { announcementId: id, userId: u.id } },
+      update: { read: true },
+      create: { announcementId: id, userId: u.id, read: true },
+    });
+  }
+  @Post("messages") async message(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "parent", "admin", "director", "secretary");
+    const v = z
+      .object({ recipientId: id, body: z.string().trim().min(1).max(2000) })
+      .parse(body);
+    if (
+      !(await db.user.count({
+        where: {
+          id: v.recipientId,
+          orgId: u.orgId,
+          active: true,
+          role: {
+            in: u.role === "parent" ? ["secretary", "director"] : ["parent"],
+          },
+        },
+      }))
+    )
+      throw new ForbiddenException();
+    return db.message.create({ data: { ...v, senderId: u.id } });
+  }
+  @Post("users") async user(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin");
+    const v = z
+      .object({
+        name: str,
+        email: z.email(),
+        role: roles,
+        directionScope: z.enum(["maternelle", "primaire-college"]).optional(),
+        password: z.string().min(12).max(72),
+        studentId: id.optional(),
+      })
+      .parse(body);
+    if ((v.role === "director") !== Boolean(v.directionScope))
+      invalid("Choisissez un périmètre uniquement pour un compte de direction");
+    return atomic(async (t) => {
+      const account = await t.user.create({
+        data: {
+          name: v.name,
+          email: v.email.toLowerCase(),
+          role: v.role,
+          directionScope: v.directionScope,
+          hash: await hash(v.password, 12),
+          orgId: u.orgId,
+        },
+      });
+      if (v.role === "student" && v.studentId) {
+        const linked = await t.student.updateMany({
+          where: {
+            id: v.studentId,
+            enrollments: { some: scope(u) },
+            OR: [{ userId: null }, { user: { deletedAt: { not: null } } }],
+          },
+          data: { userId: account.id },
+        });
+        if (!linked.count)
+          invalid("Dossier indisponible ou déjà lié à un compte élève");
+      }
+      await audit(t, u, "compte.création", account.id);
+      return { id: account.id };
+    });
+  }
+  @Post("users/:id/edit") async editUser(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    const v = z
+      .object({
+        name: str,
+        email: z.email().transform((email) => email.toLowerCase()),
+      })
+      .parse(body);
+    return atomic(async (t) => {
+      await t.user.update({
+        where: { id, orgId: u.orgId, deletedAt: null },
+        data: v,
+      });
+      return audit(t, u, "compte.modification", id);
+    });
+  }
+  @Post("users/:id/delete") async deleteUser(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    if (u.id === id) invalid("Suppression du compte courant impossible");
+    return atomic(async (t) => {
+      await otherAdminAvailable(t, u, id);
+      // Keep the author of existing records and free the login address.
+      await t.user.update({
+        where: { id, orgId: u.orgId, deletedAt: null },
+        data: {
+          active: false,
+          deletedAt: new Date(),
+          email: randomUUID() + "@deleted.invalid",
+          hash: "!",
+        },
+      });
+      await t.session.deleteMany({ where: { userId: id } });
+      return audit(t, u, "compte.suppression", id);
+    });
+  }
+  @Post("users/:id/toggle") async toggle(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    if (u.id === id) invalid("Compte courant");
+    return atomic(async (t) => {
+      const old = await t.user.findUniqueOrThrow({
+        where: { id, orgId: u.orgId, deletedAt: null },
+      });
+      if (old.active) await otherAdminAvailable(t, u, id);
+      await t.user.update({ where: { id }, data: { active: !old.active } });
+      await t.session.deleteMany({ where: { userId: id } });
+      return audit(t, u, "compte.activation", id);
+    });
+  }
+  @Post("settings") async settings(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin");
+    return db.organization.update({
+      where: { id: u.orgId },
+      data: z.object({ name: str, address: str, phone: str }).parse(body),
+    });
+  }
+  @Post("settings/school-card") async setSchoolCard(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    const v = z
+      .object({ mode: z.enum(["disabled", "individual"]) })
+      .parse(body);
+    return atomic(async (t) => {
+      const org = await t.organization.findUniqueOrThrow({
+        where: { id: u.orgId },
+      });
+      const settings = {
+        ...(org.settings as Record<string, string>),
+        schoolCard: v.mode,
+      };
+      await t.organization.update({
+        where: { id: u.orgId },
+        data: { settings },
+      });
+      await audit(t, u, "carte.configuration", u.orgId);
+      return v;
+    });
+  }
+  @Post("settings/restore-school") async restoreSchool(@Req() req: Request) {
+    const u = await actor(req);
+    allow(u, "admin");
+    return atomic(async (t) => {
+      await t.organization.update({
+        where: { id: u.orgId },
+        data: schoolDefaults,
+      });
+      return audit(t, u, "établissement.restauration", u.orgId);
+    });
+  }
+  @Post("settings/restore-logo") async restoreLogo(@Req() req: Request) {
+    const u = await actor(req);
+    allow(u, "admin");
+    return atomic(async (t) => {
+      await t.organization.update({
+        where: { id: u.orgId },
+        data: { useOriginalLogo: true },
+      });
+      return audit(t, u, "logo.restauration", u.orgId);
+    });
+  }
+  @Post("classes/:id/edit") async editClass(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const v = z
+      .object({ name: str, levelId: str, capacity: amount.nullish() })
+      .parse(body);
+    return atomic(async (t) => {
+      const cls = await t.classroom.findUniqueOrThrow({
+        where: { id, year: { orgId: u.orgId } },
+        select: { levelId: true },
+      });
+      if (
+        cls.levelId !== v.levelId &&
+        (await t.enrollment.count({ where: { classId: id } }))
+      )
+        invalid("Une classe avec des inscriptions conserve son niveau");
+      if (
+        v.capacity != null &&
+        v.capacity <
+          (await t.enrollment.count({ where: { classId: id, active: true } }))
+      )
+        invalid("Capacité inférieure à l’effectif actuel");
+      await t.classroom.update({ where: { id }, data: v });
+      return audit(t, u, "classe.modification", id);
+    });
+  }
+  @Post("classes/:id/delete") async deleteClass(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    return atomic(async (t) => {
+      const cls = await t.classroom.findUniqueOrThrow({
+        where: { id, year: { orgId: u.orgId } },
+        select: {
+          _count: {
+            select: {
+              enrollments: true,
+              assignments: true,
+              announcements: true,
+            },
+          },
+        },
+      });
+      if (Object.values(cls._count).some((count) => count > 0))
+        invalid(
+          "Cette classe contient des inscriptions, des affectations ou des annonces",
+        );
+      await t.classroom.delete({ where: { id } });
+      return audit(t, u, "classe.suppression", id);
+    });
+  }
+  @Post("classes") async classroom(@Req() req: Request, @Body() body: unknown) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const v = z
+      .object({
+        name: str,
+        levelId: id,
+        yearId: id,
+        capacity: amount.optional(),
+      })
+      .parse(body);
+    await yearAccess(u, v.yearId);
+    return db.classroom.create({ data: v });
+  }
+  @Post("assignments") async assignment(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const v = z
+      .object({ teacherId: id, classId: id, subject: str })
+      .parse(body);
+    if (
+      !(await db.user.count({
+        where: {
+          id: v.teacherId,
+          orgId: u.orgId,
+          role: "teacher",
+          active: true,
+        },
+      }))
+    )
+      invalid("Enseignant invalide");
+    await db.classroom.findUniqueOrThrow({
+      where: { id: v.classId, year: { orgId: u.orgId } },
+      select: { id: true },
+    });
+    return db.teachingAssignment.create({ data: v });
+  }
+  @Post("settings/fees") async fees(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "accountant");
+    const v = z
+      .object({
+        levelId: id,
+        fee: z.coerce.number().int().nonnegative().max(1e9),
+      })
+      .parse(body);
+    return db.gradeLevel.update({
+      where: { id: v.levelId },
+      data: { fee: v.fee },
+    });
+  }
+  @Post("settings/years") async year(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    const v = z.object({ name: str }).parse(body);
+    return atomic(async (t) => {
+      await t.academicYear.updateMany({
+        where: { orgId: u.orgId },
+        data: { active: false },
+      });
+      return t.academicYear.create({
+        data: { name: v.name, orgId: u.orgId, active: true },
+      });
+    });
+  }
+  @Post("settings/periods") async period(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin");
+    const v = z
+      .object({ name: str, yearId: id, start: date, end: date })
+      .parse(body);
+    if (v.start > v.end) invalid("Dates invalides");
+    await yearAccess(u, v.yearId);
+    return db.academicPeriod.create({
+      data: {
+        ...v,
+        start: new Date(v.start),
+        end: new Date(v.end + "T23:59:59Z"),
+      },
+    });
+  }
+}

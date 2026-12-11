@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 const schoolImages = [
   "aimee-campus.webp",
   "aimee-panorama.webp",
-  "aimee-inscriptions.webp",
+  "aimee-eleves.webp",
 ];
 const images = schoolImages.filter((file) =>
   ["public", "apps/web/public"].some((dir) => existsSync(resolve(dir, file))),
@@ -30,7 +30,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             : undefined
         }
         data-students-illustration={
-          images.includes("aimee-inscriptions.webp") ? "" : undefined
+          images.includes("aimee-eleves.webp") ? "" : undefined
         }
         data-school-photo={
           images.includes("aimee-campus.webp") ? "" : undefined

@@ -7,9 +7,11 @@ import {
   ChevronLeft,
   ChevronRight,
   DoorOpen,
+  Download,
   Users,
 } from "lucide-react";
 import { Table, useSchool } from "./ui";
+import { denied } from "../../../packages/types/permissions";
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const time = (minute: number) =>
@@ -24,19 +26,40 @@ export function SchoolSchedule({
   days: string[];
   plan: ReactNode;
 }) {
-  const { d, en, t } = useSchool();
+  const { d, en, t, child, period } = useSchool();
   const locale = en ? "en-GB" : "fr-FR";
   const [selected, setSelected] = useState("");
   const classId = d.classes.some((item) => item.id === selected)
     ? selected
     : (d.classes[0]?.id ?? "");
   const assignments = new Map(d.assignments.map((item) => [item.id, item]));
+  const reportUrl = (selectedClass: string) =>
+    "/api/v1/print/timetable?" +
+    new URLSearchParams({
+      year: d.year.id,
+      lang: en ? "en" : "fr",
+      class: selectedClass,
+      child,
+      period,
+    });
   const lessons = d.lessons.filter(
     (item) => assignments.get(item.assignmentId)?.classId === classId,
   );
-  const slots = [...new Set(lessons.map((item) => item.start))].sort(
-    (a, b) => a - b,
+  const firstHour = Math.min(
+    8,
+    ...lessons.map((lesson) => Math.floor(lesson.start / 60)),
   );
+  const lastHour = Math.max(
+    16,
+    ...lessons.map((lesson) => Math.floor(lesson.start / 60)),
+  );
+  const slots = Array.from(
+    { length: lastHour - firstHour + 1 },
+    (_, index) => (firstHour + index) * 60,
+  );
+  const subjects = [
+    ...new Set(d.assignments.map((item) => item.subject)),
+  ].sort();
   const rooms = [
     ...new Set(lessons.map((item) => item.room).filter(Boolean)),
   ].sort();
@@ -66,8 +89,41 @@ export function SchoolSchedule({
       timeZone: "UTC",
     });
 
+  const overview = [
+    { label: t("Classes", "Classes"), value: d.classes.length, icon: BookOpen },
+    {
+      label: t("Enseignants affectés", "Assigned teachers"),
+      value: new Set(d.assignments.map((item) => item.teacher.id)).size,
+      icon: Users,
+    },
+    {
+      label: t("Salles utilisées", "Rooms in use"),
+      value: new Set(d.lessons.map((item) => item.room).filter(Boolean)).size,
+      icon: DoorOpen,
+    },
+    {
+      label: t("Année scolaire", "School year"),
+      value: d.year.name,
+      icon: CalendarDays,
+    },
+  ];
+
   return (
-    <>
+    <div className="scheduleBoard">
+      <section
+        className="scheduleOverview"
+        aria-label={t("Organisation scolaire", "School organisation")}
+      >
+        {overview.map(({ label, value, icon: Icon }) => (
+          <div key={label} className="scheduleStat">
+            <Icon size={25} aria-hidden="true" />
+            <div>
+              <strong>{value}</strong>
+              <span>{label}</span>
+            </div>
+          </div>
+        ))}
+      </section>
       <div className="scheduleWorkspace">
         <section className="panel schedulePanel">
           <div className="scheduleHeading">
@@ -92,10 +148,30 @@ export function SchoolSchedule({
                   ))}
                 </select>
               )}
+              {!denied(d.restrictions, d.user.role, "export") && (
+                <div className="scheduleExports">
+                  {classId && (
+                    <a
+                      className="softBtn"
+                      href={reportUrl(classId)}
+                      aria-label={t(
+                        "Télécharger le PDF de la classe",
+                        "Download class PDF",
+                      )}
+                    >
+                      <Download size={14} /> PDF
+                    </a>
+                  )}
+                  <a className="textBtn scheduleAllExport" href={reportUrl("")}>
+                    {t("PDF · Toutes les classes", "PDF · All classes")}
+                  </a>
+                </div>
+              )}
               {plan}
             </div>
           </div>
           <Table
+            key={classId}
             headers={[t("Horaire", "Time"), ...days]}
             rows={slots.map((start) => [
               <strong key="time">{time(start)}</strong>,
@@ -104,12 +180,19 @@ export function SchoolSchedule({
                   {lessons
                     .filter(
                       (lesson) =>
-                        lesson.day === index + 1 && lesson.start === start,
+                        lesson.day === index + 1 &&
+                        Math.floor(lesson.start / 60) * 60 === start,
                     )
                     .map((lesson) => {
                       const assignment = assignments.get(lesson.assignmentId);
                       return (
-                        <div className="lessonTile" key={lesson.id}>
+                        <div
+                          className="lessonTile"
+                          data-subject-tone={
+                            subjects.indexOf(assignment?.subject ?? "") % 5
+                          }
+                          key={lesson.id}
+                        >
                           <strong>{assignment?.subject}</strong>
                           <span>{assignment?.teacher.name}</span>
                           <span>
@@ -205,6 +288,7 @@ export function SchoolSchedule({
             </h2>
           </div>
           <Table
+            pageSize={3}
             headers={[t("Classe", "Class"), t("Cycle", "Cycle")]}
             rows={d.classes.map((item) => [
               <button
@@ -226,6 +310,7 @@ export function SchoolSchedule({
             </h2>
           </div>
           <Table
+            pageSize={3}
             headers={[t("Salle", "Room"), t("Cours", "Lessons")]}
             rows={rooms.map((room) => [
               room,
@@ -241,11 +326,12 @@ export function SchoolSchedule({
             </h2>
           </div>
           <Table
+            pageSize={3}
             headers={[t("Enseignant", "Teacher")]}
             rows={[...teachers.values()].sort().map((name) => [name])}
           />
         </section>
       </div>
-    </>
+    </div>
   );
 }

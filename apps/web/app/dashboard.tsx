@@ -4,6 +4,9 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  Pie,
+  PieChart,
+  Cell,
   CartesianGrid,
   XAxis,
   YAxis,
@@ -130,9 +133,6 @@ export function Dashboard() {
             }).format(new Date())}
           </p>
         </div>
-        <div className="welcomeMark" aria-hidden="true">
-          <Sprout />
-        </div>
       </section>
 
       {["teacher", "student", "parent"].includes(role) && (
@@ -202,10 +202,7 @@ export function Dashboard() {
           ))}
         </div>
       )}
-      <div className="sectionHeading">
-        <h2>{t("Vue d’ensemble", "Overview")}</h2>
-      </div>
-      <div className="metrics">
+      <section className="metrics" aria-label={t("Vue d’ensemble", "Overview")}>
         {metrics
           .filter(
             (m) =>
@@ -215,6 +212,7 @@ export function Dashboard() {
           .map((m) => (
             <button
               key={m.label}
+              data-tone={m.color}
               className={m.page === "finance" ? "metric metricMoney" : "metric"}
               onClick={() => go(m.page)}
             >
@@ -254,7 +252,7 @@ export function Dashboard() {
             <strong>{d.reports.length}</strong>
           </button>
         )}
-      </div>
+      </section>
       {["admin", "director", "secretary"].includes(role) && (
         <div className="charts">
           <section className="panel">
@@ -323,16 +321,50 @@ export function Dashboard() {
             <div className="panelHead">
               <h3>{t("Répartition par cycle", "Students by cycle")}</h3>
             </div>
-            <div className="cycleCards">
-              {cycles.map(({ label, icon: Icon, n }) => (
-                <div className="cycleCard" key={label}>
-                  <span className="cycleIcon">
-                    <Icon size={22} strokeWidth={1.7} />
-                  </span>
-                  <span>{label}</span>
-                  <strong>{n}</strong>
-                </div>
-              ))}
+            <div className="cycleCards cycleBreakdown">
+              <div className="cycleWheel" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={students.length ? cycles : [{ n: 1 }]}
+                      dataKey="n"
+                      nameKey="label"
+                      innerRadius="68%"
+                      outerRadius="97%"
+                      isAnimationActive={false}
+                      stroke="none"
+                    >
+                      {(students.length ? cycles : [{ label: "empty" }]).map(
+                        ({ label }, index) => (
+                          <Cell
+                            key={label}
+                            fill={
+                              students.length
+                                ? ["#578267", "#c99c50", "#668caa", "#a77262"][
+                                    index
+                                  ]
+                                : "#dce6d9"
+                            }
+                          />
+                        ),
+                      )}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <span>
+                  <strong>{students.length}</strong>
+                  {t("élèves", "students")}
+                </span>
+              </div>
+              <div className="cycleLegend">
+                {cycles.map(({ label, n }, index) => (
+                  <div className="cycleLegendRow" key={label}>
+                    <span className={"cycleDot tone" + index} />
+                    <span>{label}</span>
+                    <strong>{n}</strong>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
         </div>
@@ -361,7 +393,7 @@ export function Dashboard() {
               <Table
                 headers={[t("Devoir", "Assignment"), t("Échéance", "Due date")]}
                 rows={d.homework
-                  .slice(0, 5)
+                  .slice(0, 3)
                   .map((h) => [h.title, h.due.slice(0, 10)])}
               />
             ) : (
@@ -375,7 +407,7 @@ export function Dashboard() {
                 ]}
                 rows={students
                   .filter((e) => within(e.createdAt))
-                  .slice(0, 5)
+                  .slice(0, 3)
                   .map((e, i) => [
                     <span className="person" key={e.id}>
                       <Avatar

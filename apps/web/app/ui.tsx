@@ -1,6 +1,8 @@
 "use client";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   LayoutDashboard,
   Users,
   School,
@@ -118,37 +120,70 @@ export function Avatar({ name, index = 0 }: { name: string; index?: number }) {
 export function Table({
   headers,
   rows,
+  pageSize,
 }: {
   headers: string[];
   rows: React.ReactNode[][];
+  pageSize?: number;
 }) {
   const { t } = useSchool();
+  const [page, setPage] = useState(0);
+  const lastPage = pageSize
+    ? Math.max(0, Math.ceil(rows.length / pageSize) - 1)
+    : 0;
+  const visiblePage = Math.min(page, lastPage);
+  const visibleRows = pageSize
+    ? rows.slice(visiblePage * pageSize, (visiblePage + 1) * pageSize)
+    : rows;
   return (
-    <div className="tableScroll">
-      <table>
-        <thead>
-          <tr>
-            {headers.map((h, i) => (
-              <th key={i}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((cell, j) => (
-                <td key={j}>{cell}</td>
+    <>
+      <div className="tableScroll">
+        <table>
+          <thead>
+            <tr>
+              {headers.map((h, i) => (
+                <th key={i}>{h}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && (
-        <p className="empty">
-          {t("Aucun élément à afficher.", "No records to display.")}
-        </p>
+          </thead>
+          <tbody>
+            {visibleRows.map((r, i) => (
+              <tr key={i}>
+                {r.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && (
+          <p className="empty">
+            {t("Aucun élément à afficher.", "No records to display.")}
+          </p>
+        )}
+      </div>
+      {lastPage > 0 && (
+        <div className="paging tablePages">
+          <small aria-live="polite">
+            {visiblePage + 1} / {lastPage + 1}
+          </small>
+          <button
+            aria-label={t("Page précédente", "Previous page")}
+            disabled={visiblePage === 0}
+            onClick={() => setPage(visiblePage - 1)}
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <button
+            aria-label={t("Page suivante", "Next page")}
+            disabled={visiblePage === lastPage}
+            onClick={() => setPage(visiblePage + 1)}
+          >
+            <ChevronRight size={15} />
+          </button>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 export function Pill({ children }: { children: React.ReactNode }) {

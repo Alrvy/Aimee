@@ -320,7 +320,9 @@ function App() {
           {section === k && <i />}
         </button>
       ));
-  const title = sections.find((s) => s[0] === section)![en ? 2 : 1],
+  const currentSection = sections.find((entry) => entry[0] === section)!;
+  const SectionIcon = currentSection[3];
+  const title = currentSection[en ? 2 : 1],
     unread = d.news.filter((n) => !n.notifications.some((x) => x.read)).length;
   const money = (n: number) =>
     new Intl.NumberFormat(en ? "en-GB" : "fr-FR").format(n) + " XOF";
@@ -442,7 +444,8 @@ function App() {
             </div>
           </aside>
           <div className="workspace">
-            <div className="campusHeader">
+            <div className="campusHeader" data-section={section}>
+              <div className="campusPhoto" aria-hidden="true" />
               <header>
                 <div className="headerLeft">
                   <button
@@ -515,12 +518,21 @@ function App() {
               </header>
               <div className="pageHeading">
                 <div className="pageTitle">
-                  <h1>
-                    {section === "students"
-                      ? t("Gestion des élèves", "Student management")
-                      : title}
-                  </h1>
-                  <p>{d.org.name}</p>
+                  <div className="sectionEmblem">
+                    <SectionIcon
+                      size={27}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div>
+                    <h1>
+                      {section === "students"
+                        ? t("Gestion des élèves", "Student management")
+                        : title}
+                    </h1>
+                    <p>{d.org.name}</p>
+                  </div>
                 </div>
                 <div className="actions">
                   <label className="yearSelect">
@@ -541,6 +553,27 @@ function App() {
                     </select>
                     <ChevronDown size={13} />
                   </label>
+                  {["dashboard", "finance", "education", "documents"].includes(
+                    section,
+                  ) && (
+                    <label className="periodFilter">
+                      <ListFilter size={14} />
+                      <select
+                        aria-label={t("Période", "Period")}
+                        value={period}
+                        onChange={(e) => setPeriod(e.target.value)}
+                      >
+                        <option value="">
+                          {t("Toutes les périodes", "All periods")}
+                        </option>
+                        {d.year.periods.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {section === "dashboard" &&
                     ["admin", "director", "secretary"].includes(user.role) &&
                     !d.user.directionScope && (
@@ -552,7 +585,7 @@ function App() {
                 </div>
               </div>
             </div>
-            <main className="content" key={section}>
+            <main className="content" data-section={section} key={section}>
               {user.mustChange && !reminderDismissed && (
                 <div className="passwordReminder">
                   <ShieldCheck size={21} aria-hidden="true" />
@@ -598,31 +631,10 @@ function App() {
                   </select>
                 </label>
               )}
-              {["dashboard", "finance", "education", "documents"].includes(
-                section,
-              ) && (
-                <label className="periodFilter">
-                  <ListFilter size={14} />
-                  <select
-                    aria-label={t("Période", "Period")}
-                    value={period}
-                    onChange={(e) => setPeriod(e.target.value)}
-                  >
-                    <option value="">
-                      {t("Toutes les périodes", "All periods")}
-                    </option>
-                    {d.year.periods.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
               {section === "dashboard" ? (
                 <Dashboard />
               ) : (
-                <div key={section + year + child}>
+                <div className="moduleBoard" key={section + year + child}>
                   <Modules section={section} />
                   {section !== "students" && <ExtraPanels section={section} />}
                 </div>

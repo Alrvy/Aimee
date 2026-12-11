@@ -60,51 +60,48 @@
   display: flex;
   font-size: 11px;
   padding: 25px 15px;
+  min-height: 104px;
+  align-items: end;
   background:
-    repeating-linear-gradient(
-      125deg,
-      transparent 0 12px,
-      #cd905224 12px 14px,
-      transparent 14px 26px
-    ),
-    linear-gradient(90deg, #6d4534, transparent);
+    url("/aimee-motif.webp") center top / 100% auto no-repeat,
+    #342a27;
 }
 .mobileWordmark {
   display: none;
 }
 .campusHeader {
-  --campus-picture: linear-gradient(
-    130deg,
-    #79aa95 20%,
-    #c1cf9f 58%,
-    #e6b773 94%
-  );
   position: relative;
   z-index: 2;
   isolation: isolate;
-  background:
-    linear-gradient(
-      95deg,
-      var(--bannerPaper) 5%,
-      var(--bannerPaper) 31%,
-      transparent 79%
-    ),
-    var(--campus-picture) center 48% / cover;
+  background: var(--bannerPaper);
   border-bottom: 1px solid var(--line);
 }
-[data-campus] .campusHeader {
-  --campus-picture: url("/aimee-panorama.webp");
+.campusPhoto {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 19%;
+  mask-image: linear-gradient(to right, transparent, #000 44%);
 }
-[data-school-photo] .campusHeader {
-  --campus-picture: url("/aimee-campus.webp");
+[data-campus] .campusPhoto {
+  background: url("/aimee-panorama.webp") center 49% / cover no-repeat;
+}
+[data-campus] .campusHeader[data-section="dashboard"] .campusPhoto {
+  background-image: url("/aimee-campus-illustration.webp");
+}
+[data-campus] .campusHeader[data-section="schedule"] .campusPhoto {
+  background-image: url("/aimee-calendrier-panorama.webp");
+}
+[data-school-photo] .campusHeader[data-section] .campusPhoto {
+  background-image: url("/aimee-campus.webp");
 }
 .campusHeader::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 auto 0 0;
-  width: 5px;
-  background: linear-gradient(#315c45 0 33%, #e6b773 33% 66%, #a75946 66%);
+  inset: 0 auto auto 0;
+  width: 68px;
+  height: 40px;
+  background: url("/aimee-ruban.svg") left top / contain no-repeat;
 }
 .appShell .campusHeader header {
   height: 54px;
@@ -478,7 +475,7 @@
 [data-students-illustration] .studentIllustration {
   display: block;
   aspect-ratio: 4 / 3;
-  background: url("/aimee-inscriptions.webp") center / cover;
+  background: url("/aimee-eleves.webp") center 43% / cover;
   border-radius: 12px;
 }
 @media (max-width: 950px) {
@@ -502,24 +499,8 @@
     padding: 8px;
     gap: 7px;
   }
-  .campusHeader {
-    background:
-      linear-gradient(
-        100deg,
-        var(--bannerPaper) 15%,
-        var(--bannerPaper) 42%,
-        transparent 128%
-      ),
-      var(--campus-picture) center / cover;
-  }
 }
 
-[data-campus] .campusHeader {
-  background-position:
-    center,
-    right 52%;
-  background-size: cover, cover;
-}
 .appShell .studentWorkspace .tableScroll td {
   padding-block: 9px;
 }
@@ -793,5 +774,517 @@
   .dashboardLower,
   .scheduleDirectories {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Compact management boards. Keep table navigation outside horizontal scroll areas. */
+.moduleBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.moduleBoard > .modulePanel {
+  margin: 0;
+  min-width: 0;
+}
+.campusHeader .pageHeading .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.campusHeader .periodFilter {
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.paging select {
+  padding: 4px 7px;
+  color: var(--ink);
+  background: var(--panel);
+  border-radius: 5px;
+}
+
+@media (min-width: 1140px) {
+  .moduleBoard:has(> .modulePanel ~ .modulePanel) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .moduleBoard > :not(.modulePanel),
+  .moduleBoard > .modulePanel:only-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1000px) {
+  .appShell .campusHeader header {
+    height: 40px;
+  }
+  .campusHeader .pageHeading {
+    padding-top: 0;
+    padding-bottom: 10px;
+  }
+  .appShell .pageTitle h1 {
+    font-size: clamp(26px, 2.6vw, 36px);
+  }
+  .appShell .content {
+    padding: 12px var(--gutter) 14px;
+  }
+  .appShell .welcome {
+    min-height: 0;
+    margin-bottom: 8px;
+  }
+  .appShell .heroText {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 4px 0;
+  }
+  .appShell .welcome h2 {
+    margin: 0;
+    font-size: 25px;
+  }
+  .appShell .welcome p {
+    font-size: 12px;
+  }
+  .appShell .metrics {
+    margin-bottom: 10px;
+  }
+  .appShell .metric {
+    display: grid;
+    grid-template-columns: 31px minmax(0, 1fr);
+    gap: 2px 8px;
+    padding: 8px 10px;
+    align-content: center;
+  }
+  .appShell .metric > svg,
+  .appShell .metricTop {
+    grid-row: span 3;
+    align-self: center;
+  }
+  .appShell .metricTop {
+    margin: 0;
+  }
+  .appShell .metricTop > svg {
+    display: none;
+  }
+  .appShell .metricIcon {
+    width: 28px;
+    height: 28px;
+  }
+  .appShell .metric strong {
+    margin: 0;
+    font-size: clamp(18px, 1.8vw, 27px);
+  }
+  .appShell .metricMoney strong {
+    font-size: clamp(15px, 1.35vw, 21px);
+  }
+  .appShell .charts,
+  .dashboardLower,
+  .scheduleWorkspace {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .appShell .chart {
+    height: clamp(132px, 21vh, 215px);
+  }
+  .appShell .panelHead {
+    padding: 9px 12px;
+  }
+  .appShell .cycleCards,
+  .shortcutGrid {
+    gap: 7px;
+    padding: 0 10px 10px;
+  }
+  .appShell .cycleCard {
+    padding: 8px 10px;
+    gap: 4px 6px;
+  }
+  .appShell .cycleCard strong {
+    font-size: 29px;
+  }
+  .appShell .tableScroll td,
+  .appShell .tableScroll th {
+    padding: 6px 10px;
+  }
+  .appShell .studentWorkspace .tableScroll td {
+    padding-block: 5px;
+  }
+  .appShell .studentWorkspace .panelHead {
+    padding-block: 8px;
+  }
+  .appShell .studentToolbar {
+    margin-bottom: 10px;
+  }
+  .appShell .studentTabs button {
+    padding-block: 7px;
+  }
+  .appShell .tableScroll .avatar {
+    width: 25px;
+    height: 25px;
+  }
+  .schoolCalendarGrid {
+    padding-bottom: 7px;
+  }
+  .schoolCalendarGrid > * {
+    padding-block: 3px;
+  }
+  .schoolPeriods li {
+    padding-block: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .campusHeader .pageHeading .actions {
+    justify-content: flex-start;
+  }
+}
+
+.appShell .workspace {
+  background-image: url("/aimee-papier.webp");
+  background-size: 320px;
+}
+[data-theme="dark"] .appShell .workspace {
+  background-image: none;
+}
+.appShell aside > .brand {
+  padding: 18px 16px;
+}
+.appShell .railFoot {
+  padding-bottom: 12px;
+  color: #fff4e4;
+}
+.appShell .railFoot::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 30px;
+  background: #342a27eb;
+  z-index: -1;
+}
+.campusHeader .pageTitle {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.sectionEmblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 49px;
+  height: 49px;
+  background: #dcebd5;
+  color: #2e6249;
+  border-radius: 14px;
+}
+.campusHeader[data-section="students"] .sectionEmblem {
+  background: #e3e5f5;
+  color: #3d4c87;
+}
+.campusHeader[data-section="schedule"] .sectionEmblem {
+  background: #dce9ec;
+  color: #305b5f;
+}
+.appShell .campusHeader .pageHeading {
+  min-height: 77px;
+}
+.appShell .campusHeader .yearSelect,
+.appShell .campusHeader .periodFilter {
+  background: var(--panel);
+}
+.appShell .content {
+  padding-top: 14px;
+}
+.appShell .studentToolbar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  border-radius: 11px;
+}
+.appShell .studentToolbar .actions {
+  padding: 6px 0;
+}
+.appShell .studentWorkspace .modulePanel {
+  margin-bottom: 0;
+}
+.studentSummary {
+  gap: 8px;
+}
+.studentSummaryCard {
+  min-height: 59px;
+}
+.studentSummaryIcon {
+  width: 36px;
+  height: 36px;
+}
+.studentPortrait {
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+[data-students-illustration] .studentIllustration {
+  aspect-ratio: 5 / 6;
+  border: 1px solid #ece2cc;
+  background-position: center 39%;
+}
+
+.appShell .metrics {
+  grid-auto-rows: minmax(70px, auto);
+}
+.appShell .metric[data-tone="mint"] {
+  background: #e1efd9;
+}
+.appShell .metric[data-tone="blue"] {
+  background: #dceaf1;
+}
+.appShell .metric[data-tone="amber"] {
+  background: #f6ead0;
+}
+.appShell .metric[data-tone="lilac"] {
+  background: #e9e3f2;
+}
+.appShell .metric[data-tone] {
+  color: #253827;
+  border-color: transparent;
+}
+.appShell .metric[data-tone] > span,
+.appShell .metric[data-tone] small {
+  color: #3a4d40;
+}
+.appShell .metric[data-tone]:hover {
+  border-color: #557e65;
+}
+.appShell .metric[data-tone] .metricIcon {
+  background: #ffffffa8;
+}
+.appShell .metricIcon > svg {
+  width: 24px;
+  height: 24px;
+}
+.appShell .charts > .panel .panelHead,
+.dashboardLower > .panel .panelHead,
+.moduleBoard > .modulePanel > .panelHead {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--green) 10%, var(--panel));
+  border-radius: 12px 12px 0 0;
+}
+.appShell .cycleBreakdown {
+  grid-template-columns: minmax(115px, 0.8fr) minmax(115px, 1fr);
+  align-items: center;
+  min-height: 165px;
+  padding: 10px 12px;
+}
+.cycleWheel {
+  position: relative;
+  height: clamp(112px, 18vh, 163px);
+}
+.cycleWheel > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  pointer-events: none;
+  font-size: 11px;
+}
+.cycleWheel > span strong {
+  font-size: 25px;
+}
+.cycleLegendRow {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.cycleDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.cycleDot.tone0 {
+  background: #578267;
+}
+.cycleDot.tone1 {
+  background: #c99c50;
+}
+.cycleDot.tone2 {
+  background: #668caa;
+}
+.cycleDot.tone3 {
+  background: #a77262;
+}
+
+.schedulePanel table {
+  table-layout: fixed;
+  min-width: 640px;
+}
+.schedulePanel th:first-child {
+  width: 62px;
+}
+.appShell .schedulePanel td {
+  padding: 2px 4px;
+  border-right: 1px solid var(--line);
+}
+.appShell .schedulePanel td:last-child {
+  border-right: 0;
+}
+.scheduleCell {
+  min-height: 25px;
+}
+.schedulePanel .lessonTile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.schedulePanel .lessonTile[data-subject-tone="0"] {
+  background: #dcece4;
+  border-color: #4e8a6d;
+}
+.schedulePanel .lessonTile[data-subject-tone="1"] {
+  background: #f5e7ca;
+  border-color: #b78437;
+}
+.schedulePanel .lessonTile[data-subject-tone="2"] {
+  background: #dfe9f3;
+  border-color: #648eaf;
+}
+.schedulePanel .lessonTile[data-subject-tone="3"] {
+  background: #f0dfe6;
+  border-color: #a76d84;
+}
+.schedulePanel .lessonTile[data-subject-tone="4"] {
+  background: #ebe3f2;
+  border-color: #8e75ad;
+}
+
+@media (min-width: 1000px) {
+  .appShell .metric {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .appShell .metricIcon {
+    width: 37px;
+    height: 37px;
+  }
+}
+@media (max-width: 640px) {
+  .campusPhoto {
+    inset-inline-start: 30%;
+    opacity: 0.54;
+  }
+  .sectionEmblem {
+    width: 37px;
+    height: 37px;
+  }
+  .sectionEmblem svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.studentSummaryCard:nth-child(4) {
+  background: #efded9;
+}
+.scheduleOverview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.scheduleStat {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #dce9f0;
+  color: #243d49;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.scheduleStat svg {
+  flex: none;
+}
+.scheduleStat:nth-child(2) {
+  background: #f5e9cf;
+  color: #66491b;
+}
+.scheduleStat:nth-child(3) {
+  background: #e0ecd9;
+  color: #2e5034;
+}
+.scheduleStat:nth-child(4) {
+  background: #ebe5f4;
+  color: #4e4262;
+}
+.scheduleStat strong,
+.scheduleStat span {
+  display: block;
+}
+.scheduleStat strong {
+  font-size: clamp(15px, 2vw, 21px);
+  line-height: 1.1;
+}
+.scheduleStat span {
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .scheduleOverview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.scheduleExports {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.scheduleExports .softBtn {
+  color: #254f53;
+  background: var(--panel);
+  padding: 4px 8px;
+}
+.scheduleAllExport {
+  color: #fff;
+  font-size: 10px;
+}
+.shortcutGrid button:nth-child(1) {
+  background: #dcebd7;
+  color: #264e34;
+}
+.shortcutGrid button:nth-child(2) {
+  background: #f4e8cb;
+  color: #654915;
+}
+.shortcutGrid button:nth-child(3) {
+  background: #efdeda;
+  color: #633a31;
+}
+.shortcutGrid button:nth-child(4) {
+  background: #dbe9f2;
+  color: #294757;
+}
+.appShell .metricMoney strong {
+  letter-spacing: -0.025em;
+}
+
+@media (min-width: 1140px) {
+  .scheduleBoard .scheduleHeading {
+    padding: 8px 12px;
+  }
+  .scheduleBoard .scheduleOverview {
+    margin-bottom: 8px;
+  }
+  .scheduleBoard .scheduleStat {
+    padding-block: 7px;
+  }
+  .schedulePanel .scheduleCell {
+    min-height: 18px;
+  }
+  .schedulePanel .lessonTile {
+    padding: 5px;
+    line-height: 1.2;
+  }
+  .scheduleDirectories .tableScroll td,
+  .scheduleDirectories .tableScroll th {
+    padding-block: 4px;
+  }
+  .scheduleDirectories .tablePages {
+    padding: 6px 10px;
   }
 }

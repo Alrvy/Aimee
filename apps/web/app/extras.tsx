@@ -84,7 +84,6 @@ export function ExtraPanels({ section }: { section: Section }) {
   const reportKind = (
     {
       classes: "class",
-      schedule: "timetable",
       finance: "finance",
       attendance: "attendance",
     } as Partial<Record<Section, string>>

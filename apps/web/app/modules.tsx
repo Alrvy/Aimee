@@ -8,6 +8,7 @@ import {
   Users,
   GraduationCap,
   Archive,
+  Clock3,
   Download,
   ArrowRight,
   Search,
@@ -37,6 +38,7 @@ export function Modules({ section: s }: { section: Section }) {
   const [q, search] = useState(""),
     [cl, setCl] = useState(""),
     [page, setPage] = useState(1),
+    [studentPageSize, setStudentPageSize] = useState(7),
     [sort, setSort] = useState("asc"),
     [studentStatus, setStudentStatus] = useState(""),
     [studentView, setStudentView] = useState<
@@ -159,6 +161,7 @@ export function Modules({ section: s }: { section: Section }) {
       page,
       sort,
       studentStatus,
+      studentPageSize,
       d.enrollments.length,
     ],
     queryFn: () =>
@@ -185,7 +188,7 @@ export function Modules({ section: s }: { section: Section }) {
             q,
             class: cl,
             page: String(page),
-            size: "12",
+            size: String(studentPageSize),
             sort,
             status: studentStatus,
           }),
@@ -238,6 +241,11 @@ export function Modules({ section: s }: { section: Section }) {
         icon: GraduationCap,
       },
       {
+        label: t("Inscriptions inactives", "Inactive enrolments"),
+        count: d.enrollments.length - active - archived,
+        icon: Clock3,
+      },
+      {
         label: t("Dossiers archivés", "Archived records"),
         count: archived,
         icon: Archive,
@@ -251,6 +259,28 @@ export function Modules({ section: s }: { section: Section }) {
         : []),
     ] as const;
     const records = pageData.data?.items ?? [];
+    const pictures = new Map(
+      d.files
+        .filter((file) => file.kind === "photo")
+        .map((file) => [file.ownerId, file.id]),
+    );
+    const portrait = (e: (typeof records)[number], index: number) => {
+      const picture = pictures.get(e.id);
+      return picture ? (
+        <img
+          className="studentPortrait"
+          width={32}
+          height={32}
+          src={"/api/v1/files/" + picture}
+          alt=""
+        />
+      ) : (
+        <Avatar
+          name={e.student.firstName + " " + e.student.lastName}
+          index={index}
+        />
+      );
+    };
     function statusLabel(e: (typeof records)[number]) {
       return e.student.archived
         ? t("Archivé", "Archived")
@@ -378,10 +408,7 @@ export function Modules({ section: s }: { section: Section }) {
                   <div className="studentProfiles">
                     {records.map((e, index) => (
                       <article className="studentProfile" key={e.id}>
-                        <Avatar
-                          name={e.student.firstName + " " + e.student.lastName}
-                          index={index}
-                        />
+                        {portrait(e, index)}
                         <h4>
                           {e.student.firstName} {e.student.lastName}
                         </h4>
@@ -413,10 +440,7 @@ export function Modules({ section: s }: { section: Section }) {
                     records.map((e, i) => [
                       e.student.matricule,
                       <span key={e.id} className="person">
-                        <Avatar
-                          name={e.student.firstName + " " + e.student.lastName}
-                          index={i}
-                        />
+                        {portrait(e, i)}
                         {e.student.firstName} {e.student.lastName}
                       </span>,
                       e.classroom.name,
@@ -469,6 +493,22 @@ export function Modules({ section: s }: { section: Section }) {
                   <small>
                     {pageData.data?.total || 0} {t("élèves", "students")}
                   </small>
+                  <label>
+                    <select
+                      aria-label={t("Élèves par page", "Students per page")}
+                      value={studentPageSize}
+                      onChange={(e) => {
+                        setStudentPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                    >
+                      {[7, 12, 24].map((size) => (
+                        <option key={size} value={size}>
+                          {size} {t("par page", "per page")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     aria-label="Previous"
                     disabled={page <= 1}
@@ -479,7 +519,9 @@ export function Modules({ section: s }: { section: Section }) {
                   {page}
                   <button
                     aria-label="Next"
-                    disabled={page * 12 >= (pageData.data?.total || 0)}
+                    disabled={
+                      page * studentPageSize >= (pageData.data?.total || 0)
+                    }
                     onClick={() => setPage(page + 1)}
                   >
                     <ChevronRight size={15} />

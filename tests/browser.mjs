@@ -231,6 +231,38 @@ try {
   await nav("Élèves");
   await page.getByPlaceholder("Nom ou matricule…").fill("Parcours");
   await page.getByRole("row").filter({ hasText: "Lina Parcours" }).waitFor();
+  await page.getByLabel("Statut", { exact: true }).selectOption("active");
+  await page.getByRole("row").filter({ hasText: "Lina Parcours" }).waitFor();
+  await button("Profils").click();
+  await page
+    .locator(".studentProfile")
+    .filter({ hasText: "Lina Parcours" })
+    .waitFor();
+  await button("Inscriptions").click();
+  await page.getByText("Importer des inscriptions", { exact: true }).waitFor();
+  await nav("Emploi du temps");
+  await page
+    .getByLabel("Classe de l’emploi du temps")
+    .selectOption({ label: "Petite section A" });
+  await page
+    .locator(".lessonTile")
+    .filter({ hasText: "Salle 1" })
+    .first()
+    .waitFor();
+  await page
+    .getByRole("heading", { name: "Calendrier scolaire", exact: true })
+    .waitFor();
+  const calendarMonth = await page
+    .locator(".calendarControls strong")
+    .innerText();
+  await button("Mois suivant").click();
+  assert.notEqual(
+    await page.locator(".calendarControls strong").innerText(),
+    calendarMonth,
+  );
+  console.log(
+    "Student profiles, enrolments, timetable and school calendar passed",
+  );
   await switchRole("Enseignant");
   await nav("Évaluations");
   await button("Nouvelle évaluation").click();

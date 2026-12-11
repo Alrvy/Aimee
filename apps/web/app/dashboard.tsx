@@ -2,8 +2,8 @@
 import { useState } from "react";
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
+  BarChart,
+  Bar,
   CartesianGrid,
   XAxis,
   YAxis,
@@ -135,22 +135,6 @@ export function Dashboard() {
         </div>
       </section>
 
-      {["admin", "director", "secretary"].includes(role) && (
-        <section className="cycleSection">
-          <h2>{t("Répartition par cycle", "Students by cycle")}</h2>
-          <div className="cycleCards">
-            {cycles.map(({ label, icon: Icon, n }) => (
-              <div className="cycleCard" key={label}>
-                <span className="cycleIcon">
-                  <Icon size={23} strokeWidth={1.5} />
-                </span>
-                <span>{label}</span>
-                <strong>{n}</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       {["teacher", "student", "parent"].includes(role) && (
         <div className="portalGrid">
           {[
@@ -300,24 +284,10 @@ export function Dashboard() {
             </div>
             <div className="chart">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
+                <BarChart
                   data={chart}
                   margin={{ left: -20, right: 12, top: 10, bottom: 0 }}
                 >
-                  <defs>
-                    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="#5aaa86"
-                        stopOpacity={0.32}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="#5aaa86"
-                        stopOpacity={0.015}
-                      />
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid
                     vertical={false}
                     strokeDasharray="4 4"
@@ -337,79 +307,119 @@ export function Dashboard() {
                     tick={{ fontSize: 10, fill: "#71817a" }}
                   />
                   <Tooltip />
-                  <Area
-                    type="monotone"
+                  <Bar
                     dataKey="total"
                     name={t("Élèves", "Students")}
-                    stroke="#127852"
-                    strokeWidth={3}
-                    fill="url(#area)"
-                    isAnimationActive="auto"
-                    animationDuration={520}
+                    fill="#43825e"
+                    radius={[5, 5, 0, 0]}
+                    maxBarSize={38}
+                    isAnimationActive={false}
                   />
-                </AreaChart>
+                </BarChart>
               </ResponsiveContainer>
+            </div>
+          </section>
+          <section className="panel cycleSection">
+            <div className="panelHead">
+              <h3>{t("Répartition par cycle", "Students by cycle")}</h3>
+            </div>
+            <div className="cycleCards">
+              {cycles.map(({ label, icon: Icon, n }) => (
+                <div className="cycleCard" key={label}>
+                  <span className="cycleIcon">
+                    <Icon size={22} strokeWidth={1.7} />
+                  </span>
+                  <span>{label}</span>
+                  <strong>{n}</strong>
+                </div>
+              ))}
             </div>
           </section>
         </div>
       )}
-      {(family || can("students", role)) && (
-        <section className="panel">
-          <div className="panelHead">
-            <div>
-              <h3>
-                {family
-                  ? t("Prochains devoirs", "Upcoming homework")
-                  : t("Dernières inscriptions", "Recent enrolments")}
-              </h3>
+      <div className="dashboardLower">
+        {(family || can("students", role)) && (
+          <section className="panel">
+            <div className="panelHead">
+              <div>
+                <h3>
+                  {family
+                    ? t("Prochains devoirs", "Upcoming homework")
+                    : t("Dernières inscriptions", "Recent enrolments")}
+                </h3>
+              </div>
+              {can(family ? "homework" : "students", role) && (
+                <button
+                  className="textBtn"
+                  onClick={() => go(family ? "homework" : "students")}
+                >
+                  {t("Tout voir", "View all")} <ArrowRight size={14} />
+                </button>
+              )}
             </div>
-            {can(family ? "homework" : "students", role) && (
-              <button
-                className="textBtn"
-                onClick={() => go(family ? "homework" : "students")}
-              >
-                {t("Tout voir", "View all")} <ArrowRight size={14} />
-              </button>
+            {family ? (
+              <Table
+                headers={[t("Devoir", "Assignment"), t("Échéance", "Due date")]}
+                rows={d.homework
+                  .slice(0, 5)
+                  .map((h) => [h.title, h.due.slice(0, 10)])}
+              />
+            ) : (
+              <Table
+                headers={[
+                  t("Élève", "Student"),
+                  t("Matricule", "Student ID"),
+                  t("Classe", "Class"),
+                  t("Date", "Date"),
+                  t("Statut", "Status"),
+                ]}
+                rows={students
+                  .filter((e) => within(e.createdAt))
+                  .slice(0, 5)
+                  .map((e, i) => [
+                    <span className="person" key={e.id}>
+                      <Avatar
+                        name={e.student.firstName + " " + e.student.lastName}
+                        index={i}
+                      />
+                      {e.student.firstName} {e.student.lastName}
+                    </span>,
+                    e.student.matricule,
+                    e.classroom.name,
+                    new Date(e.createdAt).toLocaleDateString(
+                      en ? "en-GB" : "fr-FR",
+                    ),
+                    <Pill key="status">{t("Inscrit", "Enrolled")}</Pill>,
+                  ])}
+              />
             )}
-          </div>
-          {family ? (
-            <Table
-              headers={[t("Devoir", "Assignment"), t("Échéance", "Due date")]}
-              rows={d.homework
-                .slice(0, 5)
-                .map((h) => [h.title, h.due.slice(0, 10)])}
-            />
-          ) : (
-            <Table
-              headers={[
-                t("Élève", "Student"),
-                t("Matricule", "Student ID"),
-                t("Classe", "Class"),
-                t("Date", "Date"),
-                t("Statut", "Status"),
-              ]}
-              rows={students
-                .filter((e) => within(e.createdAt))
-                .slice(0, 5)
-                .map((e, i) => [
-                  <span className="person" key={e.id}>
-                    <Avatar
-                      name={e.student.firstName + " " + e.student.lastName}
-                      index={i}
-                    />
-                    {e.student.firstName} {e.student.lastName}
-                  </span>,
-                  e.student.matricule,
-                  e.classroom.name,
-                  new Date(e.createdAt).toLocaleDateString(
-                    en ? "en-GB" : "fr-FR",
-                  ),
-                  <Pill key="status">{t("Inscrit", "Enrolled")}</Pill>,
-                ])}
-            />
-          )}
-        </section>
-      )}
+          </section>
+        )}
+        {!family && (
+          <section className="panel dashboardShortcuts">
+            <div className="panelHead">
+              <h3>{t("Accès rapides", "Quick links")}</h3>
+            </div>
+            <div className="shortcutGrid">
+              {(
+                [
+                  ["students", t("Élèves", "Students"), Users],
+                  ["schedule", t("Emploi du temps", "Timetable"), CalendarDays],
+                  ["classes", t("Classes", "Classes"), School],
+                  ["documents", t("Documents", "Documents"), BookOpen],
+                ] as const
+              )
+                .filter(([section]) => can(section, role))
+                .map(([section, label, Icon]) => (
+                  <button key={section} onClick={() => go(section)}>
+                    <Icon size={21} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+            </div>
+          </section>
+        )}
+      </div>
     </>
   );
 }

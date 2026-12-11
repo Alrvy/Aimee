@@ -515,24 +515,31 @@ export class SchoolController {
       .max(100)
       .default(20)
       .parse(q.size);
+    const status = z
+      .enum(["active", "inactive", "archived"])
+      .optional()
+      .parse(q.status || undefined);
     const where: Prisma.EnrollmentWhereInput = {
-      ...scope(u),
-      ...(q.year ? { yearId: q.year } : {}),
-      ...(q.class ? { classId: q.class } : {}),
-      ...(q.q
-        ? {
-            student: {
-              AND: [
-                scope(u).student || {},
-                {
+      AND: [
+        scope(u),
+        ...(q.year ? [{ yearId: q.year }] : []),
+        ...(q.class ? [{ classId: q.class }] : []),
+        ...(status === "archived" ? [{ student: { archived: true } }] : []),
+        ...(status === "active" || status === "inactive"
+          ? [{ active: status === "active", student: { archived: false } }]
+          : []),
+        ...(q.q
+          ? [
+              {
+                student: {
                   OR: ["firstName", "lastName", "matricule"].map((k) => ({
                     [k]: { contains: q.q, mode: "insensitive" },
                   })),
                 },
-              ],
-            },
-          }
-        : {}),
+              },
+            ]
+          : []),
+      ],
     };
     const [total, items] = await Promise.all([
       db.enrollment.count({ where }),
@@ -543,12 +550,16 @@ export class SchoolController {
         orderBy: { student: { lastName: q.sort === "desc" ? "desc" : "asc" } },
         select: {
           id: true,
+          active: true,
           student: {
             select: {
               id: true,
               firstName: true,
               lastName: true,
               matricule: true,
+              archived: true,
+              birthDate: management.includes(u.role),
+              sex: management.includes(u.role),
             },
           },
           classroom: { select: { name: true } },

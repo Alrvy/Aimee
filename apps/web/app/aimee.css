@@ -526,3 +526,272 @@
 .appShell .studentWorkspace .panelHead {
   padding-block: 14px;
 }
+
+.appShell .content {
+  padding-top: 20px;
+}
+.appShell .pageTitle h1 {
+  font:
+    750 clamp(26px, 3.2vw, 41px)/1.12 "DM Sans Variable",
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+.appShell .panelHead h3,
+.cycleSection h2,
+.appShell .sectionHeading h2 {
+  font:
+    720 19px/1.2 "DM Sans Variable",
+    sans-serif;
+}
+.studentToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.studentTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.studentTabs button {
+  padding: 11px 8px;
+  font-size: 13px;
+  border-bottom: 3px solid transparent;
+}
+.studentTabs button[aria-pressed="true"] {
+  border-color: var(--green);
+  font-weight: 750;
+}
+.studentToolbar .actions {
+  padding-bottom: 6px;
+}
+.studentProfiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+.studentProfile {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.studentProfile h4 {
+  margin: 8px 0 2px;
+}
+.studentProfile p {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.statusNeutral {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.appShell .welcome {
+  min-height: 70px;
+  margin: 0 0 14px;
+}
+.appShell .welcome h2 {
+  font-size: clamp(27px, 3vw, 39px);
+}
+.appShell .welcomeMark {
+  width: 49px;
+  height: 49px;
+}
+.appShell .welcomeMark svg {
+  width: 26px;
+  height: 26px;
+}
+.appShell .metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
+  gap: 10px;
+  border: 0;
+}
+.appShell .metric {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.appShell .metric:hover {
+  background: color-mix(in srgb, var(--green) 7%, var(--panel));
+}
+.appShell .charts,
+.dashboardLower,
+.scheduleWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.appShell .chart {
+  height: 205px;
+}
+.appShell .cycleSection {
+  margin-bottom: 0;
+}
+.appShell .cycleCards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0 14px 14px;
+}
+.dashboardLower > .panel,
+.scheduleWorkspace > .panel,
+.scheduleDirectories > .panel {
+  min-width: 0;
+}
+.shortcutGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.shortcutGrid button {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 11px 5px;
+  background: color-mix(in srgb, var(--green) 12%, var(--panel));
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.shortcutGrid button:hover {
+  outline: 1px solid var(--green);
+}
+
+.scheduleWorkspace {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 295px);
+}
+.scheduleDirectories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.scheduleHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 12px 15px;
+  background: #305b5f;
+  border-radius: 16px 16px 0 0;
+  color: #fff;
+}
+.scheduleHeading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.scheduleHeading select {
+  padding: 5px 7px;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 6px;
+}
+.scheduleHeading .primary {
+  background: #fff;
+  color: #254f53;
+}
+.appShell .schedulePanel td,
+.appShell .schedulePanel th {
+  padding: 7px;
+}
+.appShell .schedulePanel td {
+  vertical-align: top;
+}
+.scheduleCell {
+  display: grid;
+  gap: 3px;
+  min-height: 32px;
+}
+.lessonTile {
+  display: grid;
+  gap: 2px;
+  min-width: 105px;
+  white-space: normal;
+  background: #dcece4;
+  border-left: 3px solid #4e8a6d;
+  color: #17362e;
+  border-radius: 6px;
+  padding: 7px;
+  font-size: 11px;
+}
+.schedulePanel td:nth-child(3n) .lessonTile {
+  background: #f5e7ca;
+  border-color: #b78437;
+}
+.schedulePanel td:nth-child(3n + 1) .lessonTile {
+  background: #dfe9f3;
+  border-color: #648eaf;
+}
+.calendarControls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+}
+.calendarControls strong {
+  text-transform: capitalize;
+}
+.schoolCalendarGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  padding: 0 12px 12px;
+  text-align: center;
+}
+.schoolCalendarGrid > * {
+  padding: 5px 0;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.schoolCalendarGrid abbr {
+  color: var(--muted);
+  text-decoration: none;
+}
+.calendarInPeriod {
+  background: color-mix(in srgb, var(--green) 13%, var(--panel));
+}
+.schoolCalendarGrid [aria-current="date"] {
+  background: #315c45;
+  color: #fff;
+  font-weight: 700;
+}
+.schoolPeriods {
+  margin: 0 12px 12px;
+  padding: 0;
+  list-style: none;
+}
+.schoolPeriods li {
+  display: flex;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 7px 0;
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+.calendarEmpty {
+  padding: 0 12px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 1100px) {
+  .scheduleWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .appShell .charts,
+  .dashboardLower,
+  .scheduleDirectories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

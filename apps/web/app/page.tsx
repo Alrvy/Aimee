@@ -624,7 +624,7 @@ function App() {
               ) : (
                 <div key={section + year + child}>
                   <Modules section={section} />
-                  <ExtraPanels section={section} />
+                  {section !== "students" && <ExtraPanels section={section} />}
                 </div>
               )}
             </main>

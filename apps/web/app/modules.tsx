@@ -349,8 +349,8 @@ export function Modules({ section: s }: { section: Section }) {
                         setPage(1);
                       }}
                       placeholder={t(
-                        "Nom ou matricule…",
-                        "Name or student ID…",
+                        "Nom, prénom ou matricule…",
+                        "First name, surname or student ID…",
                       )}
                     />
                   </label>

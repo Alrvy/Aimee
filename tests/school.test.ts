@@ -112,6 +112,37 @@ test("recette sur PostgreSQL", async (t) => {
       );
     },
   );
+  await t.test(
+    "recherche des élèves par prénom, nom complet ou matricule",
+    async () => {
+      const student = (await view(sec)).enrollments.find(
+        (item) => item.id === created.id,
+      );
+      assert.ok(student);
+      for (const query of [
+        "Fictive",
+        "Recette",
+        "  fictive   RECETTE ",
+        "Recette Fictive",
+        student.student.matricule,
+      ]) {
+        const path =
+          "students?" +
+          new URLSearchParams({ q: query, class: c.id, status: "active" });
+        const result = await success(sec, path);
+        assert.ok(
+          result.items.some((item: { id: string }) => item.id === created.id),
+          query,
+        );
+      }
+      const unmatched =
+        "students?" + new URLSearchParams({ q: "Fictive zzzzz", class: c.id });
+      assert.equal((await success(sec, unmatched)).total, 0);
+      const privateSearch =
+        "students?" + new URLSearchParams({ q: "Recette Fictive" });
+      assert.equal((await success(parent2, privateSearch)).total, 0);
+    },
+  );
   await t.test("périmètres des directions et dossier PDF", async () => {
     const primary = d.classes.find((item) => item.level.cycle === "Primaire")!;
     for (const [directionScope, expected] of [

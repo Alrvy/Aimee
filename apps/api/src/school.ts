@@ -519,6 +519,7 @@ export class SchoolController {
       .enum(["active", "inactive", "archived"])
       .optional()
       .parse(q.status || undefined);
+    const searchTerms = (q.q ?? "").trim().split(/\s+/).filter(Boolean);
     const where: Prisma.EnrollmentWhereInput = {
       AND: [
         scope(u),
@@ -528,17 +529,18 @@ export class SchoolController {
         ...(status === "active" || status === "inactive"
           ? [{ active: status === "active", student: { archived: false } }]
           : []),
-        ...(q.q
-          ? [
-              {
-                student: {
-                  OR: ["firstName", "lastName", "matricule"].map((k) => ({
-                    [k]: { contains: q.q, mode: "insensitive" },
-                  })),
-                },
-              },
-            ]
-          : []),
+        ...searchTerms.map((term) => {
+          const contains = term.replace(/[\\%_]/g, "\\$&");
+          return {
+            student: {
+              OR: (["firstName", "lastName", "matricule"] as const).map(
+                (field) => ({
+                  [field]: { contains, mode: "insensitive" as const },
+                }),
+              ),
+            },
+          };
+        }),
       ],
     };
     const [total, items] = await Promise.all([

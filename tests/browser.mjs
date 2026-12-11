@@ -229,7 +229,7 @@ try {
     .selectOption({ label: "Assa Coulibaly" });
   await confirm();
   await nav("Élèves");
-  await page.getByPlaceholder("Nom ou matricule…").fill("Parcours");
+  await page.getByRole("textbox", { name: "Recherche" }).fill("Parcours Lina");
   await page.getByRole("row").filter({ hasText: "Lina Parcours" }).waitFor();
   await page.getByLabel("Statut", { exact: true }).selectOption("active");
   await page.getByRole("row").filter({ hasText: "Lina Parcours" }).waitFor();

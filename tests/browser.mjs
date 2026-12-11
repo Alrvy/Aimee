@@ -264,6 +264,22 @@ try {
     "Student profiles, enrolments, timetable and school calendar passed",
   );
   await switchRole("Enseignant");
+  await nav("Présences");
+  await button("Faire l’appel").click();
+  await page
+    .getByLabel("Classe de l’appel")
+    .selectOption({ label: "Petite section A" });
+  await button("Marquer les autres présents").click();
+  const linaRoll = page.getByRole("group", {
+    name: "Lina Parcours",
+    exact: true,
+  });
+  await linaRoll.getByRole("radio", { name: "En retard" }).check();
+  await linaRoll
+    .getByLabel("Justification · Lina Parcours")
+    .fill("Motif de recette");
+  await button("Valider l’appel").click();
+  await page.getByText("Appel enregistré.", { exact: true }).waitFor();
   await nav("Évaluations");
   await button("Nouvelle évaluation").click();
   modal = page.getByRole("dialog");
@@ -275,15 +291,19 @@ try {
   await confirm();
   let row = page.getByRole("row").filter({ hasText: "Compétences du langage" });
   await row.getByText("Saisir").click();
-  modal = page.getByRole("dialog");
-  await modal
-    .getByLabel("Élève", { exact: true })
-    .selectOption({ label: "Lina Parcours · Petite section A" });
-  await modal.getByLabel("État", { exact: true }).selectOption("competency");
-  await modal
-    .getByLabel("Appréciation / compétence", { exact: false })
+  await page
+    .getByLabel("Appréciation · Lina Parcours", { exact: true })
     .fill("Acquis");
-  await confirm();
+  await page
+    .locator(".classEntry")
+    .getByRole("row")
+    .filter({ hasNotText: "Lina Parcours" })
+    .getByLabel(/^État · /)
+    .first()
+    .selectOption("absent");
+  await button("Enregistrer l’évaluation").click();
+  await page.getByText("Fiches enregistrées · 2", { exact: true }).waitFor();
+  await button("Fermer la grille").click();
   await row.getByText("Soumettre").click();
   await confirm();
   await switchRole("Direction");

@@ -32,6 +32,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "./net";
 import { ExtraPanels } from "./extras";
 import { SchoolSchedule } from "./school-schedule";
+import { Roll } from "./roll";
+import { GradeSheet } from "./grade-sheet";
 export function Modules({ section: s }: { section: Section }) {
   const { d, t, en, money, form, act, go, period } = useSchool(),
     role = d.user.role;
@@ -44,6 +46,10 @@ export function Modules({ section: s }: { section: Section }) {
     [studentView, setStudentView] = useState<
       "list" | "profiles" | "enrolments"
     >("list");
+  const [gradeSheet, setGradeSheet] = useState("");
+  const selectedAssessment = d.assessments.find(
+    (item) => item.id === gradeSheet && item.status === "draft",
+  );
   const admin = role === "admin",
     dir = admin || role === "director",
     office = dir || role === "secretary",
@@ -786,6 +792,13 @@ export function Modules({ section: s }: { section: Section }) {
   if (s === "education")
     return (
       <>
+        {selectedAssessment && (
+          <GradeSheet
+            key={selectedAssessment.id}
+            assessment={selectedAssessment}
+            onClose={() => setGradeSheet("")}
+          />
+        )}
         {panel(
           title,
           table(
@@ -803,52 +816,16 @@ export function Modules({ section: s }: { section: Section }) {
               <Pill key="state">{status[a.status]}</Pill>,
               <div className="actions" key="acts">
                 {teach &&
-                  a.status === "draft" &&
-                  actBtn(
-                    t("Saisir", "Grade"),
-                    "grades",
-                    [
-                      sel(
-                        "enrollmentId",
-                        t("Élève", "Student"),
-                        opts(
-                          students.filter(
-                            (st) =>
-                              d.enrollments.find((e) => e.id === st.id)
-                                ?.classId ===
-                              d.assignments.find((x) => x.id === a.assignmentId)
-                                ?.classId,
-                          ),
-                        ),
-                      ),
-                      sel("state", t("État", "State"), [
-                        ["scored", t("Noté", "Scored")],
-                        ["absent", "Absent"],
-                        ["exempt", t("Dispensé", "Exempt")],
-                        ["missing", t("Manquant", "Missing")],
-                        ["competency", t("Compétence", "Competency")],
-                      ]),
-                      {
-                        ...input("score", t("Note", "Score"), "number", true),
-                        min: 0,
-                        max: a.scale,
-                        step: "any",
-                      },
-                      sel(
-                        "acquisition",
-                        t("Niveau de compétence", "Attainment level"),
-                        d.grading.competencies.map((v) => [v, v]),
-                        true,
-                      ),
-                      input(
-                        "comment",
-                        t("Appréciation / compétence", "Comment / competency"),
-                        "text",
-                        true,
-                      ),
-                    ],
-                    { assessmentId: a.id },
-                    true,
+                  !d.user.directionScope &&
+                  !denied(d.restrictions, role, "grade") &&
+                  a.status === "draft" && (
+                    <button
+                      type="button"
+                      className="textBtn"
+                      onClick={() => setGradeSheet(a.id)}
+                    >
+                      {t("Saisir", "Grade")}
+                    </button>
                   )}
                 {(a.status === "draft" ? teach : dir) &&
                   actBtn(
@@ -915,67 +892,56 @@ export function Modules({ section: s }: { section: Section }) {
       </>
     );
   if (s === "attendance")
-    return panel(
-      title,
-      table(
-        [
-          t("Élève", "Student"),
-          "Date",
-          t("Créneau", "Slot"),
-          t("État", "State"),
-          t("Justificatif", "Reason"),
-        ],
-        d.attendance
-          .filter(
-            (a) =>
-              !cl ||
-              d.enrollments.some(
-                (e) => e.id === a.enrollmentId && e.classId === cl,
-              ),
-          )
-          .slice((page - 1) * 25, page * 25)
-          .map((a) => [
-            who(a.enrollmentId),
-            a.date,
-            a.slot,
-            <Pill key="state">{status[a.status]}</Pill>,
-            a.reason || "—",
-          ]),
-      ),
+    return (
       <>
-        <button
-          className="softBtn"
-          disabled={page === 1}
-          onClick={() => setPage(page - 1)}
-        >
-          ‹
-        </button>
-        <button
-          className="softBtn"
-          disabled={page * 25 >= d.attendance.length}
-          onClick={() => setPage(page + 1)}
-        >
-          ›
-        </button>
         {(teach || role === "supervisor") &&
-          actBtn(t("Faire l’appel", "Record attendance"), "attendance", [
-            student,
-            input(
-              "date",
+          !d.user.directionScope &&
+          !denied(d.restrictions, role, "attendance") && <Roll />}
+        {panel(
+          title,
+          table(
+            [
+              t("Élève", "Student"),
               "Date",
-              "date",
-              false,
-              date(new Date().toISOString()),
-            ),
-            input("slot", t("Créneau", "Slot"), "text", false, "Journée"),
-            sel(
-              "status",
+              t("Créneau", "Slot"),
               t("État", "State"),
-              ["present", "absent", "late"].map((x) => [x, status[x]]),
-            ),
-            input("reason", t("Justification", "Reason"), "text", true),
-          ])}
-      </>,
+              t("Justificatif", "Reason"),
+            ],
+            d.attendance
+              .filter(
+                (a) =>
+                  !cl ||
+                  d.enrollments.some(
+                    (e) => e.id === a.enrollmentId && e.classId === cl,
+                  ),
+              )
+              .slice((page - 1) * 25, page * 25)
+              .map((a) => [
+                who(a.enrollmentId),
+                a.date,
+                a.slot,
+                <Pill key="state">{status[a.status]}</Pill>,
+                a.reason || "—",
+              ]),
+          ),
+          <>
+            <button
+              className="softBtn"
+              disabled={page === 1}
+              onClick={() => setPage(page - 1)}
+            >
+              ‹
+            </button>
+            <button
+              className="softBtn"
+              disabled={page * 25 >= d.attendance.length}
+              onClick={() => setPage(page + 1)}
+            >
+              ›
+            </button>
+          </>,
+        )}
+      </>
     );
   if (s === "schedule") {
     const days = en

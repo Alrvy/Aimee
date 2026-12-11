@@ -7,7 +7,6 @@ import {
   capabilityLabels,
 } from "../../../packages/types/permissions";
 import { roleNames } from "./ui";
-import { Roll } from "./roll";
 import { api } from "./net";
 import { useSchool, Section, Choice, Field, Table } from "./ui";
 import { HistoricalFinance } from "./historical-finance";
@@ -161,11 +160,6 @@ export function ExtraPanels({ section }: { section: Section }) {
           />
         </section>
       )}
-      {!d.user.directionScope &&
-        section === "attendance" &&
-        ["teacher", "supervisor", "director", "admin"].includes(role) && (
-          <Roll />
-        )}
       {reportKind &&
         !denied(d.restrictions, role, "export") &&
         !(section === "finance" && role === "parent") &&

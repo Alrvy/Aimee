@@ -36,7 +36,12 @@ export function capability(
   if (path.startsWith("attendance")) return "attendance";
   if (path.startsWith("assessments/") && status !== "submitted")
     return "publish";
-  if (path === "grades" || path.startsWith("assessments")) return "grade";
+  if (
+    path === "grades" ||
+    path === "grades/batch" ||
+    path.startsWith("assessments")
+  )
+    return "grade";
   if (path.startsWith("payments")) return "payment";
   if (path === "announcements") return "announce";
   if (path === "files") return "upload";

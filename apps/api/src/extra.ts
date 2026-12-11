@@ -52,6 +52,7 @@ export class ExtraController {
             z.object({
               enrollmentId: str,
               status: z.enum(["present", "absent", "late"]),
+              reason: z.string().max(500).optional(),
             }),
           )
           .min(1)
@@ -78,8 +79,8 @@ export class ExtraController {
         };
         await t.attendance.upsert({
           where: { enrollmentId_date_slot: key },
-          update: { status: e.status },
-          create: { ...key, status: e.status },
+          update: { status: e.status, reason: e.reason },
+          create: { ...key, status: e.status, reason: e.reason },
         });
       }
       await audit(t, u, "appel.classe", v.classId);

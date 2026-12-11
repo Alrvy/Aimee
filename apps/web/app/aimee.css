@@ -1310,3 +1310,76 @@
     padding: 6px 10px;
   }
 }
+
+.moduleBoard > .classEntry {
+  grid-column: 1 / -1;
+}
+.classEntryActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.classEntry th[scope="row"] {
+  font-size: 13px;
+  text-align: left;
+}
+.classEntry td input,
+.classEntry td select,
+.rollMarkRow > input {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.classEntry input[type="number"] {
+  width: 90px;
+}
+.rollRoster {
+  display: grid;
+  gap: 8px;
+  padding: 0 14px;
+}
+.rollMarkRow {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.rollMarkRow legend {
+  padding-inline: 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.rollChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rollChoices label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.rollChoices label[data-state="present"]:has(:checked) {
+  background: #dcebd6;
+  color: #24442a;
+}
+.rollChoices label[data-state="absent"]:has(:checked) {
+  background: #f1dcd7;
+  color: #793628;
+}
+.rollChoices label[data-state="late"]:has(:checked) {
+  background: #f4e6c8;
+  color: #634816;
+}
+.rollMarkRow > input {
+  margin-top: 7px;
+  width: min(100%, 360px);
+}

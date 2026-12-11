@@ -34,6 +34,13 @@ const str = z.string().trim().min(1).max(180),
   amount = z.coerce.number().int().positive().max(1000000000);
 const date = z.iso.date(),
   roles = z.enum(schoolRoles);
+const gradeInput = z.object({
+  enrollmentId: id,
+  state: z.enum(["scored", "absent", "exempt", "missing", "competency"]),
+  score: z.coerce.number().nonnegative().optional(),
+  comment: str.optional(),
+  acquisition: str.optional(),
+});
 function invalid(msg: string): never {
   throw new BadRequestException(msg);
 }
@@ -246,20 +253,38 @@ export class ActionsController {
   @Post("grades") async grade(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
     allow(u, "admin", "director", "teacher");
-    const v = z
+    const { assessmentId, ...entry } = gradeInput
+      .extend({ assessmentId: id })
+      .parse(body);
+    const [saved] = await this.saveGrades(u, assessmentId, [entry]);
+    return saved;
+  }
+
+  @Post("grades/batch") async gradeBatch(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director", "teacher");
+    const { assessmentId, entries } = z
       .object({
         assessmentId: id,
-        enrollmentId: id,
-        state: z.enum(["scored", "absent", "exempt", "missing", "competency"]),
-        score: z.coerce.number().nonnegative().optional(),
-        comment: str.optional(),
-        acquisition: str.optional(),
+        entries: z.array(gradeInput).min(1).max(500),
       })
       .parse(body);
+    const saved = await this.saveGrades(u, assessmentId, entries);
+    return { count: saved.length };
+  }
+
+  private saveGrades(
+    u: User,
+    assessmentId: string,
+    entries: z.infer<typeof gradeInput>[],
+  ) {
     return atomic(async (t) => {
       const a = await t.assessment.findUniqueOrThrow({
         where: {
-          id: v.assessmentId,
+          id: assessmentId,
           assignment: { classroom: { year: { orgId: u.orgId } } },
         },
         include: { assignment: true },
@@ -267,53 +292,70 @@ export class ActionsController {
       if (u.role === "teacher" && a.assignment.teacherId !== u.id)
         throw new ForbiddenException();
       if (a.status !== "draft") invalid("Évaluation verrouillée");
+      const ids = [...new Set(entries.map((entry) => entry.enrollmentId))];
+      if (ids.length !== entries.length)
+        invalid("Élève sélectionné plusieurs fois");
       if (
-        !(await t.enrollment.count({
+        (await t.enrollment.count({
           where: {
-            id: v.enrollmentId,
+            id: { in: ids },
             classId: a.assignment.classId,
             active: true,
           },
-        }))
+        })) !== ids.length
       )
         invalid("Élève hors classe");
-      if (v.state === "scored" && (v.score === undefined || v.score > a.scale))
-        invalid("Note hors barème");
-      if (v.state === "competency" && !v.acquisition && !v.comment)
-        invalid("Précisez le niveau acquis");
-      if (v.acquisition) {
-        const rules = gradingRules(
-          (
-            await t.organization.findUniqueOrThrow({
-              where: { id: u.orgId },
-              select: { settings: true },
-            })
-          ).settings,
-        );
+      const levels = entries.some((entry) => entry.acquisition)
+        ? gradingRules(
+            (
+              await t.organization.findUniqueOrThrow({
+                where: { id: u.orgId },
+                select: { settings: true },
+              })
+            ).settings,
+          ).competencies
+        : [];
+      const saved = [];
+      for (const entry of entries) {
         if (
-          v.state !== "competency" ||
-          !rules.competencies.includes(v.acquisition)
+          entry.state === "scored" &&
+          (entry.score === undefined || entry.score > a.scale)
+        )
+          invalid("Note hors barème");
+        if (
+          entry.state === "competency" &&
+          !entry.acquisition &&
+          !entry.comment
+        )
+          invalid("Précisez le niveau acquis");
+        if (
+          entry.acquisition &&
+          (entry.state !== "competency" || !levels.includes(entry.acquisition))
         )
           invalid("Niveau de compétence invalide");
-      }
-      const data = {
-        ...v,
-        comment: v.comment ?? null,
-        acquisition: v.state === "competency" ? (v.acquisition ?? null) : null,
-        score: v.state === "scored" ? v.score : null,
-      };
-      const g = await t.grade.upsert({
-        where: {
-          assessmentId_enrollmentId: {
-            assessmentId: a.id,
-            enrollmentId: v.enrollmentId,
+        const data = {
+          assessmentId,
+          enrollmentId: entry.enrollmentId,
+          state: entry.state,
+          comment: entry.comment ?? null,
+          acquisition:
+            entry.state === "competency" ? (entry.acquisition ?? null) : null,
+          score: entry.state === "scored" ? entry.score : null,
+        };
+        const grade = await t.grade.upsert({
+          where: {
+            assessmentId_enrollmentId: {
+              assessmentId,
+              enrollmentId: entry.enrollmentId,
+            },
           },
-        },
-        update: data,
-        create: data,
-      });
-      await audit(t, u, "note", g.id);
-      return g;
+          update: data,
+          create: data,
+        });
+        await audit(t, u, "note", grade.id);
+        saved.push(grade);
+      }
+      return saved;
     });
   }
   @Post("assessments/:id/status") async status(

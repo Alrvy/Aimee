@@ -720,6 +720,22 @@ test("recette sur PostgreSQL", async (t) => {
         400,
       );
       await success(tea, "grades", grade);
+      const batch = {
+        assessmentId: exam.id,
+        entries: [
+          { enrollmentId: child.id, state: "scored", score: 9 },
+          { enrollmentId: created.id, state: "scored", score: 11 },
+        ],
+      };
+      assert.equal((await call(other, "grades/batch", batch)).status, 403);
+      assert.equal((await call(tea, "grades/batch", batch)).status, 400);
+      const stored = await db.grade.findMany({
+        where: { assessmentId: exam.id },
+      });
+      assert.deepEqual(
+        stored.map(({ enrollmentId, score }) => ({ enrollmentId, score })),
+        [{ enrollmentId: child.id, score: 8 }],
+      );
       assert.ok(!(await view(stu)).assessments.some((x) => x.id === exam.id));
     },
   );

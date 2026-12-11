@@ -442,105 +442,85 @@ function App() {
             </div>
           </aside>
           <div className="workspace">
-            <header>
-              <div className="headerLeft">
-                <button
-                  className="iconBtn menuMobile"
-                  aria-label="Menu"
-                  onClick={() => openOverlay("menu")}
-                >
-                  <Menu size={20} />
-                </button>
-                {(hasPrevious || section !== "dashboard") && (
-                  <button className="textBtn sectionBack" onClick={back}>
-                    <ArrowLeft size={17} aria-hidden="true" />
-                    {t("Retour", "Back")}
-                  </button>
-                )}
-                <span className="mobileWordmark">Aimée</span>
-              </div>
-              <div className="headerRight">
-                <button
-                  className="iconBtn bell"
-                  aria-label={t("Annonces non lues", "Unread announcements")}
-                  onClick={() => go("news")}
-                >
-                  <Bell size={19} />
-                  {unread > 0 && <i />}
-                </button>
-                <div className="profileWrap">
+            <div className="campusHeader">
+              <header>
+                <div className="headerLeft">
                   <button
-                    className="profile"
-                    aria-expanded={profile}
-                    onClick={() =>
-                      profile ? closeOverlay() : openOverlay("profile")
-                    }
+                    className="iconBtn menuMobile"
+                    aria-label="Menu"
+                    onClick={() => openOverlay("menu")}
                   >
-                    <Avatar name={d.user.name} />
-                    <span>
-                      <b>{d.user.name}</b>
-                      <small>{roleNames[user.role][en ? 1 : 0]}</small>
-                    </span>
-                    <ChevronDown size={13} />
+                    <Menu size={20} />
                   </button>
-                  {profile && (
-                    <div className="profileMenu">
-                      <button onClick={goLang}>
-                        <Languages size={16} />
-                        {en ? "Français" : "English"}
-                      </button>
-                      <button onClick={changePassword}>
-                        <KeyRound size={16} />
-                        {t("Changer le mot de passe", "Change password")}
-                      </button>
-                      <button onClick={theme}>
-                        {dark ? <Sun size={16} /> : <Moon size={16} />}{" "}
-                        {dark
-                          ? t("Mode clair", "Light mode")
-                          : t("Mode sombre", "Dark mode")}
-                      </button>
-                      <button
-                        onClick={() => logout().catch((e) => notify(e.message))}
-                      >
-                        <LogOut size={16} />
-                        {t("Changer de compte", "Switch account")}
-                      </button>
-                    </div>
+                  {(hasPrevious || section !== "dashboard") && (
+                    <button className="textBtn sectionBack" onClick={back}>
+                      <ArrowLeft size={17} aria-hidden="true" />
+                      {t("Retour", "Back")}
+                    </button>
                   )}
+                  <span className="mobileWordmark">Aimée</span>
                 </div>
-              </div>
-            </header>
-            <main className="content" key={section}>
-              {user.mustChange && !reminderDismissed && (
-                <div className="passwordReminder">
-                  <ShieldCheck size={21} aria-hidden="true" />
-                  <p role="status">
-                    {t(
-                      "Vous utilisez votre mot de passe initial.",
-                      "You’re using your initial password.",
-                    )}
-                  </p>
-                  <button className="textBtn" onClick={changePassword}>
-                    {t("Le modifier", "Change it")}
-                  </button>
+                <div className="headerRight">
                   <button
-                    className="iconBtn"
-                    aria-label={t("Masquer le rappel", "Dismiss reminder")}
-                    onClick={() => {
-                      sessionStorage.setItem(
-                        "aimee-password-reminder",
-                        user.id,
-                      );
-                      dismissReminder(true);
-                    }}
+                    className="iconBtn bell"
+                    aria-label={t("Annonces non lues", "Unread announcements")}
+                    onClick={() => go("news")}
                   >
-                    <X size={17} />
+                    <Bell size={19} />
+                    {unread > 0 && <i />}
                   </button>
+                  <div className="profileWrap">
+                    <button
+                      className="profile"
+                      aria-expanded={profile}
+                      onClick={() =>
+                        profile ? closeOverlay() : openOverlay("profile")
+                      }
+                    >
+                      <Avatar name={d.user.name} />
+                      <span>
+                        <b>{d.user.name}</b>
+                        <small>{roleNames[user.role][en ? 1 : 0]}</small>
+                      </span>
+                      <ChevronDown size={13} />
+                    </button>
+                    {profile && (
+                      <div className="profileMenu">
+                        <button onClick={goLang}>
+                          <Languages size={16} />
+                          {en ? "Français" : "English"}
+                        </button>
+                        <button onClick={changePassword}>
+                          <KeyRound size={16} />
+                          {t("Changer le mot de passe", "Change password")}
+                        </button>
+                        <button onClick={theme}>
+                          {dark ? <Sun size={16} /> : <Moon size={16} />}{" "}
+                          {dark
+                            ? t("Mode clair", "Light mode")
+                            : t("Mode sombre", "Dark mode")}
+                        </button>
+                        <button
+                          onClick={() =>
+                            logout().catch((e) => notify(e.message))
+                          }
+                        >
+                          <LogOut size={16} />
+                          {t("Changer de compte", "Switch account")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
+              </header>
               <div className="pageHeading">
                 <div className="pageTitle">
-                  <h1>{title}</h1>
+                  <h1>
+                    {section === "students"
+                      ? t("Gestion des élèves", "Student management")
+                      : title}
+                  </h1>
+                  <p>{d.org.name}</p>
                 </div>
                 <div className="actions">
                   <label className="yearSelect">
@@ -571,6 +551,35 @@ function App() {
                     )}
                 </div>
               </div>
+            </div>
+            <main className="content" key={section}>
+              {user.mustChange && !reminderDismissed && (
+                <div className="passwordReminder">
+                  <ShieldCheck size={21} aria-hidden="true" />
+                  <p role="status">
+                    {t(
+                      "Vous utilisez votre mot de passe initial.",
+                      "You’re using your initial password.",
+                    )}
+                  </p>
+                  <button className="textBtn" onClick={changePassword}>
+                    {t("Le modifier", "Change it")}
+                  </button>
+                  <button
+                    className="iconBtn"
+                    aria-label={t("Masquer le rappel", "Dismiss reminder")}
+                    onClick={() => {
+                      sessionStorage.setItem(
+                        "aimee-password-reminder",
+                        user.id,
+                      );
+                      dismissReminder(true);
+                    }}
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              )}
               {user.role === "parent" && (
                 <label className="filterGroup">
                   {t("Enfant", "Child")}

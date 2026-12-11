@@ -8,7 +8,7 @@
   --muted: #566254;
   --radius: 18px;
   --display: "Instrument Serif", Georgia, serif;
-  --gutter: clamp(18px, 5vw, 80px);
+  --gutter: clamp(16px, 2.5vw, 38px);
 }
 
 [data-theme="dark"] {
@@ -20,86 +20,134 @@
   --muted: #bac6b8;
 }
 
-.appShell .workspace {
-  margin: 0;
+/* Full-width campus banner with a desktop navigation rail. */
+.appShell {
+  --railWidth: 214px;
+  --railInk: #fcf0df;
+  --railSurface: #342a27;
+  --bannerPaper: #f6f1e7;
 }
-.appShell header {
-  padding-inline: var(--gutter);
+[data-theme="dark"] .appShell {
+  --bannerPaper: #25342b;
+}
+.appShell .workspace {
+  min-width: 0;
+}
+.appShell aside {
+  background: var(--railSurface);
+  color: var(--railInk);
+}
+.appShell aside > .brand {
+  padding: 26px 17px;
+}
+.appShell .brand {
+  color: var(--railInk);
+}
+.appShell .brandMark {
+  width: 52px;
+  height: 52px;
+  background: #fff;
+  border-radius: 13px;
+}
+.appShell .brandMark img {
+  border-radius: 10px;
+  object-fit: contain;
+}
+.appShell .brand > span + span {
+  font: 41px/0.84 var(--display);
 }
 .appShell .railFoot {
-  display: none;
+  display: flex;
+  font-size: 11px;
+  padding: 25px 15px;
+  background:
+    repeating-linear-gradient(
+      125deg,
+      transparent 0 12px,
+      #cd905224 12px 14px,
+      transparent 14px 26px
+    ),
+    linear-gradient(90deg, #6d4534, transparent);
 }
 .mobileWordmark {
   display: none;
 }
-
-@media (min-width: 851px) {
-  .appShell {
-    display: grid;
-    grid-template-columns: minmax(240px, 1fr) auto;
-    grid-template-rows: auto auto 1fr;
-  }
-  .appShell aside,
-  .appShell .workspace {
-    display: contents;
-  }
-  .appShell aside > .brand {
-    grid-area: 1 / 1;
-    padding: 15px var(--gutter);
-    background: var(--panel);
-  }
-  .appShell header {
-    grid-area: 1 / 2;
-    min-height: 74px;
-    height: 100%;
-    gap: 20px;
-    justify-content: end;
-    border: 0;
-  }
-  .appShell nav {
-    grid-area: 2 / 1 / 3 / 3;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 10px;
-    padding: 6px var(--gutter);
-    border-block: 1px solid var(--line);
-    background: var(--panel);
-  }
-  .appShell .content {
-    grid-area: 3 / 1 / 4 / 3;
-  }
+.campusHeader {
+  --campus-picture: linear-gradient(
+    130deg,
+    #79aa95 20%,
+    #c1cf9f 58%,
+    #e6b773 94%
+  );
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+  background:
+    linear-gradient(
+      95deg,
+      var(--bannerPaper) 5%,
+      var(--bannerPaper) 31%,
+      transparent 79%
+    ),
+    var(--campus-picture) center 48% / cover;
+  border-bottom: 1px solid var(--line);
+}
+[data-campus] .campusHeader {
+  --campus-picture: url("/aimee-panorama.webp");
+}
+[data-school-photo] .campusHeader {
+  --campus-picture: url("/aimee-campus.webp");
+}
+.campusHeader::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: linear-gradient(#315c45 0 33%, #e6b773 33% 66%, #a75946 66%);
+}
+.appShell .campusHeader header {
+  height: 54px;
+  padding-inline: var(--gutter);
+  border: 0;
+  background: transparent;
+}
+.campusHeader .headerRight {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+.campusHeader .pageHeading {
+  padding: 8px var(--gutter) 20px;
+  margin: 0;
+  gap: 14px;
+}
+.campusHeader .pageTitle p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
-.appShell .brand {
-  color: var(--ink);
-}
-.appShell .brandMark {
-  background: #fff;
-  border-radius: 50%;
-}
-.appShell .brand > span + span {
-  font: 38px/0.84 var(--display);
-}
 .appShell .brand small {
   font:
     600 11px/1.2 "DM Sans Variable",
     sans-serif;
 }
 .appShell .navItem {
-  width: auto;
+  width: 100%;
   min-height: 38px;
   margin: 0;
   padding-inline: 11px;
   gap: 8px;
-  color: var(--ink);
-  border-radius: 5px;
+  color: var(--railInk);
+  border-radius: 8px;
 }
 .appShell .navItem:hover {
   background: color-mix(in srgb, var(--green) 11%, transparent);
 }
 .appShell .navItem.selected {
-  color: var(--ink);
+  color: #213527;
   background: #a8c8a0;
 }
 [data-theme="dark"] .appShell .navItem.selected {
@@ -306,10 +354,13 @@
 }
 
 @media (max-width: 850px) {
+  .appShell {
+    --railWidth: 0px;
+  }
   .appShell aside {
     width: min(300px, 85vw);
-    background: var(--panel);
-    color: var(--ink);
+    background: var(--railSurface);
+    color: var(--railInk);
     visibility: hidden;
   }
   .appShell.mobileOpen aside {
@@ -369,4 +420,109 @@
 }
 .appShell .tableScroll tbody tr:hover {
   background: color-mix(in srgb, var(--green) 5%, var(--panel));
+}
+
+.studentWorkspace {
+  display: grid;
+  grid-template-columns: minmax(145px, 180px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.studentWorkspace .modulePanel {
+  min-width: 0;
+}
+.studentSummary {
+  display: grid;
+  gap: 9px;
+}
+.studentSummaryCard {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 66px;
+  padding: 11px;
+  border-radius: 12px;
+  color: #26392f;
+  background: #dfe8eb;
+}
+.studentSummaryCard:nth-child(2) {
+  background: #dbe7d0;
+}
+.studentSummaryCard:nth-child(3) {
+  background: #f2dfca;
+}
+.studentSummaryIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #ffffff78;
+}
+.studentSummaryCard strong,
+.studentSummaryCard div > span {
+  display: block;
+}
+.studentSummaryCard strong {
+  font-size: 22px;
+  line-height: 1;
+}
+.studentSummaryCard div > span {
+  margin-top: 3px;
+  font-size: 11px;
+}
+.studentIllustration {
+  display: none;
+}
+[data-students-illustration] .studentIllustration {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: url("/aimee-inscriptions.webp") center / cover;
+  border-radius: 12px;
+}
+@media (max-width: 950px) {
+  .studentWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studentSummary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-students-illustration] .studentIllustration {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .studentSummary {
+    gap: 5px;
+  }
+  .studentSummaryCard {
+    align-items: start;
+    flex-direction: column;
+    padding: 8px;
+    gap: 7px;
+  }
+  .campusHeader {
+    background:
+      linear-gradient(
+        100deg,
+        var(--bannerPaper) 15%,
+        var(--bannerPaper) 42%,
+        transparent 128%
+      ),
+      var(--campus-picture) center / cover;
+  }
+}
+
+[data-campus] .campusHeader {
+  background-position:
+    center,
+    right 52%;
+  background-size: cover, cover;
+}
+.appShell .studentWorkspace .tableScroll td {
+  padding-block: 9px;
+}
+.appShell .studentWorkspace .panelHead {
+  padding-block: 14px;
 }

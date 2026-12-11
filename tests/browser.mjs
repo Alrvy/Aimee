@@ -357,8 +357,9 @@ try {
     assert.ok(titles.length > 0);
     for (const title of titles) {
       await nav(title);
+      const pageTitle = title === "Élèves" ? "Gestion des élèves" : title;
       await page
-        .getByRole("heading", { name: title, exact: true, level: 1 })
+        .getByRole("heading", { name: pageTitle, exact: true, level: 1 })
         .waitFor();
       sectionsChecked++;
     }

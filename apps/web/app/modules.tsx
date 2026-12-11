@@ -5,6 +5,9 @@ import { denied } from "../../../packages/types/permissions";
 import { useState } from "react";
 import {
   Plus,
+  Users,
+  GraduationCap,
+  Archive,
   Download,
   ArrowRight,
   Search,
@@ -206,112 +209,157 @@ export function Modules({ section: s }: { section: Section }) {
       input("contact", t("Téléphone", "Phone"), "tel", true),
     ],
   );
-  if (s === "students")
-    return panel(
-      title,
-      <>
-        <div className="filters">
-          <label>
-            <Search size={16} />
-            <input
-              aria-label={t("Recherche", "Search")}
-              value={q}
-              onChange={(e) => {
-                search(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t("Nom ou matricule…", "Name or student ID…")}
-            />
-          </label>
-          <select
-            aria-label="Classe"
-            value={cl}
-            onChange={(e) => {
-              setCl(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t("Toutes les classes", "All classes")}</option>
-            {d.classes.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="softBtn"
-            onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
-          >
-            {sort === "asc" ? "A → Z" : "Z → A"}
-          </button>
-        </div>
-        {pageData.isError ? (
-          <button className="softBtn" onClick={() => pageData.refetch()}>
-            {t("Réessayer", "Retry")}
-          </button>
-        ) : (
-          table(
-            [
-              t("Élève", "Student"),
-              t("Matricule", "Student ID"),
-              t("Classe", "Class"),
-              t("Dossier", "Record"),
-            ],
-            (pageData.data?.items || []).map((e, i) => [
-              <span key={e.id} className="person">
-                <Avatar
-                  name={e.student.firstName + " " + e.student.lastName}
-                  index={i}
+  if (s === "students") {
+    const active = d.enrollments.filter(
+      (e) => e.active && !e.student.archived,
+    ).length;
+    const archived = d.enrollments.filter((e) => e.student.archived).length;
+    const summary = [
+      {
+        label: t("Dossiers de l’année", "Records this year"),
+        count: d.enrollments.length,
+        icon: Users,
+      },
+      {
+        label: t("Inscriptions actives", "Active enrolments"),
+        count: active,
+        icon: GraduationCap,
+      },
+      {
+        label: t("Dossiers archivés", "Archived records"),
+        count: archived,
+        icon: Archive,
+      },
+    ];
+    return (
+      <div className="studentWorkspace">
+        <section
+          className="studentSummary"
+          aria-label={t("Effectifs de l’année", "School year totals")}
+        >
+          {summary.map(({ label, count, icon: Icon }) => (
+            <div className="studentSummaryCard" key={label}>
+              <span className="studentSummaryIcon">
+                <Icon size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>{count}</strong>
+                <span>{label}</span>
+              </div>
+            </div>
+          ))}
+          <div className="studentIllustration" aria-hidden="true" />
+        </section>
+        {panel(
+          t("Liste des élèves", "Student list"),
+          <>
+            <div className="filters">
+              <label>
+                <Search size={16} />
+                <input
+                  aria-label={t("Recherche", "Search")}
+                  value={q}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={t("Nom ou matricule…", "Name or student ID…")}
                 />
-                {e.student.firstName} {e.student.lastName}
-              </span>,
-              e.student.matricule,
-              e.classroom.name,
-              office ? (
-                <div className="actions">
-                  {pdf("certificate", e.id, t("Certificat", "Certificate"))}
-                  {actBtn(
-                    t("Archiver", "Archive"),
-                    "students/" + e.student.id + "/archive",
-                    [],
-                    {},
-                    true,
-                  )}
-                </div>
-              ) : (
-                "—"
-              ),
-            ]),
-          )
+              </label>
+              <select
+                aria-label="Classe"
+                value={cl}
+                onChange={(e) => {
+                  setCl(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">
+                  {t("Toutes les classes", "All classes")}
+                </option>
+                {d.classes.map((c) => (
+                  <option value={c.id} key={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="softBtn"
+                onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
+              >
+                {sort === "asc" ? "A → Z" : "Z → A"}
+              </button>
+            </div>
+            {pageData.isError ? (
+              <button className="softBtn" onClick={() => pageData.refetch()}>
+                {t("Réessayer", "Retry")}
+              </button>
+            ) : (
+              table(
+                [
+                  t("Élève", "Student"),
+                  t("Matricule", "Student ID"),
+                  t("Classe", "Class"),
+                  t("Dossier", "Record"),
+                ],
+                (pageData.data?.items || []).map((e, i) => [
+                  <span key={e.id} className="person">
+                    <Avatar
+                      name={e.student.firstName + " " + e.student.lastName}
+                      index={i}
+                    />
+                    {e.student.firstName} {e.student.lastName}
+                  </span>,
+                  e.student.matricule,
+                  e.classroom.name,
+                  office ? (
+                    <div className="actions">
+                      {pdf("certificate", e.id, t("Certificat", "Certificate"))}
+                      {actBtn(
+                        t("Archiver", "Archive"),
+                        "students/" + e.student.id + "/archive",
+                        [],
+                        {},
+                        true,
+                      )}
+                    </div>
+                  ) : (
+                    "—"
+                  ),
+                ]),
+              )
+            )}
+            <div className="paging">
+              <small>
+                {pageData.data?.total || 0} {t("élèves", "students")}
+              </small>
+              <button
+                aria-label="Previous"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                <ChevronLeft size={15} />
+              </button>
+              {page}
+              <button
+                aria-label="Next"
+                disabled={page * 12 >= (pageData.data?.total || 0)}
+                onClick={() => setPage(page + 1)}
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </>,
+          office ? (
+            <>
+              {exp("students", "csv")}
+              {enroll}
+            </>
+          ) : null,
         )}
-        <div className="paging">
-          <small>
-            {pageData.data?.total || 0} {t("élèves", "students")}
-          </small>
-          <button
-            aria-label="Previous"
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
-            <ChevronLeft size={15} />
-          </button>
-          {page}
-          <button
-            aria-label="Next"
-            disabled={page * 12 >= (pageData.data?.total || 0)}
-            onClick={() => setPage(page + 1)}
-          >
-            <ChevronRight size={15} />
-          </button>
-        </div>
-      </>,
-      office ? (
-        <>
-          {exp("students", "csv")}
-          {enroll}
-        </>
-      ) : null,
+      </div>
     );
+  }
   if (s === "classes") {
     const classFields = (cls?: Workspace["classes"][number]): Field[] => [
       input("name", t("Nom", "Name"), "text", false, cls?.name),

@@ -38,7 +38,7 @@ export function Modules({ section: s }: { section: Section }) {
   const [q, search] = useState(""),
     [cl, setCl] = useState(""),
     [page, setPage] = useState(1),
-    [studentPageSize, setStudentPageSize] = useState(7),
+    [studentPageSize, setStudentPageSize] = useState(9),
     [sort, setSort] = useState("asc"),
     [studentStatus, setStudentStatus] = useState(""),
     [studentView, setStudentView] = useState<
@@ -502,7 +502,7 @@ export function Modules({ section: s }: { section: Section }) {
                         setPage(1);
                       }}
                     >
-                      {[7, 12, 24].map((size) => (
+                      {[7, 9, 12, 24].map((size) => (
                         <option key={size} value={size}>
                           {size} {t("par page", "per page")}
                         </option>

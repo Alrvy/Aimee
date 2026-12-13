@@ -636,7 +636,9 @@ function App() {
               ) : (
                 <div className="moduleBoard" key={section + year + child}>
                   <Modules section={section} />
-                  {section !== "students" && <ExtraPanels section={section} />}
+                  {!["students", "finance", "settings"].includes(section) && (
+                    <ExtraPanels section={section} />
+                  )}
                 </div>
               )}
             </main>

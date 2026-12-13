@@ -10,7 +10,19 @@ import { roleNames } from "./ui";
 import { api } from "./net";
 import { useSchool, Section, Choice, Field, Table } from "./ui";
 import { HistoricalFinance } from "./historical-finance";
-export function ExtraPanels({ section }: { section: Section }) {
+export type FinanceView =
+  "overview" | "payments" | "expenses" | "cash" | "fees" | "history";
+export type SettingsView = "school" | "calendar" | "levels" | "grading";
+
+export function ExtraPanels({
+  section,
+  financeView,
+  settingsView,
+}: {
+  section: Section;
+  financeView?: FinanceView;
+  settingsView?: SettingsView;
+}) {
   const { d, t, form, act, en, period, child } = useSchool();
   const [csv, setCsv] = useState(""),
     [c, setClass] = useState(""),
@@ -33,9 +45,9 @@ export function ExtraPanels({ section }: { section: Section }) {
       ? "course"
       : section === "students"
         ? "photo"
-        : section === "finance"
+        : section === "finance" && financeView === "expenses"
           ? "expense"
-          : section === "settings"
+          : section === "settings" && settingsView === "school"
             ? "logo"
             : null;
   const owners =
@@ -89,9 +101,9 @@ export function ExtraPanels({ section }: { section: Section }) {
   )[section];
   return (
     <>
-      {section === "finance" && ["admin", "accountant"].includes(role) && (
-        <HistoricalFinance />
-      )}
+      {section === "finance" &&
+        financeView === "history" &&
+        ["admin", "accountant"].includes(role) && <HistoricalFinance />}
       {(section === "attendance" ||
         (section === "familyFees" &&
           role === "parent" &&
@@ -162,9 +174,10 @@ export function ExtraPanels({ section }: { section: Section }) {
       )}
       {reportKind &&
         !denied(d.restrictions, role, "export") &&
-        !(section === "finance" && role === "parent") &&
+        (section !== "finance" ||
+          (role !== "parent" && financeView === "overview")) &&
         !(section === "attendance" && ["student", "parent"].includes(role)) && (
-          <div className="filters">
+          <div className={section === "finance" ? "actions" : "filters"}>
             <a
               className="softBtn"
               href={
@@ -368,7 +381,8 @@ export function ExtraPanels({ section }: { section: Section }) {
           />
         </section>
       )}
-      {(section === "finance" || section === "familyFees") && (
+      {((section === "finance" && financeView === "fees") ||
+        section === "familyFees") && (
         <section className="panel modulePanel">
           <div className="panelHead">
             <h3>{t("Échéancier des frais", "Fee instalments")}</h3>
@@ -406,6 +420,7 @@ export function ExtraPanels({ section }: { section: Section }) {
               t("Échéance", "Due date"),
               "XOF",
             ]}
+            pageSize={section === "finance" ? 6 : undefined}
             rows={
               role === "parent"
                 ? d.invoices.flatMap((i) =>
@@ -428,6 +443,7 @@ export function ExtraPanels({ section }: { section: Section }) {
         </section>
       )}
       {section === "finance" &&
+        financeView === "cash" &&
         ["admin", "director", "accountant"].includes(role) && (
           <section className="panel modulePanel">
             <div className="panelHead">
@@ -450,6 +466,7 @@ export function ExtraPanels({ section }: { section: Section }) {
             </div>
             <Table
               headers={[t("Salarié", "Employee"), t("Mois", "Month"), "XOF"]}
+              pageSize={6}
               rows={d.salaries.map((s) => [
                 s.staff.name,
                 s.month,
@@ -458,7 +475,7 @@ export function ExtraPanels({ section }: { section: Section }) {
             />
           </section>
         )}
-      {section === "settings" && (
+      {section === "settings" && settingsView === "grading" && (
         <section className="panel modulePanel">
           <div className="panelHead">
             <h3>{t("Règles d’évaluation", "Assessment rules")}</h3>
@@ -502,6 +519,7 @@ export function ExtraPanels({ section }: { section: Section }) {
               t("Accès", "Access"),
               "Action",
             ]}
+            pageSize={10}
             rows={Object.entries(capabilities).flatMap(([k, roles]) =>
               roles.map((r) => {
                 const denied = d.restrictions.some(
@@ -540,7 +558,7 @@ export function ExtraPanels({ section }: { section: Section }) {
           />
         </section>
       )}
-      {section === "settings" && (
+      {section === "settings" && settingsView === "levels" && (
         <section className="panel modulePanel">
           <div className="panelHead">
             <h3>{t("Niveaux scolaires", "Grade levels")}</h3>
@@ -636,6 +654,7 @@ export function ExtraPanels({ section }: { section: Section }) {
           </div>
           <Table
             headers={[t("Titre", "Title"), "Format", ""]}
+            pageSize={kind === "expense" || kind === "logo" ? 6 : undefined}
             rows={material.map((f) => [
               f.title,
               f.mime,

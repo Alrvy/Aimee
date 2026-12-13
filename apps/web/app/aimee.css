@@ -38,23 +38,35 @@
   color: var(--railInk);
 }
 .appShell aside > .brand {
-  padding: 26px 17px;
+  justify-content: center;
+  padding: 13px 8px;
+  background: #f3ead7;
+  color: #342a27;
+  border-bottom: 2px solid #b79152;
+  margin-bottom: 7px;
 }
 .appShell .brand {
   color: var(--railInk);
 }
-.appShell .brandMark {
-  width: 52px;
-  height: 52px;
-  background: #fff;
-  border-radius: 13px;
+.appShell aside .brandMark {
+  width: 64px;
+  height: 58px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
-.appShell .brandMark img {
-  border-radius: 10px;
-  object-fit: contain;
+.appShell aside .originalBrand .brandMark {
+  height: 42px;
+  mix-blend-mode: multiply;
+}
+.appShell aside .originalBrand img {
+  width: 100%;
+  height: auto;
+  align-self: start;
+  filter: brightness(1.15) contrast(1.09);
 }
 .appShell .brand > span + span {
-  font: 41px/0.84 var(--display);
+  font: 39px/0.84 var(--display);
 }
 .appShell .railFoot {
   display: flex;
@@ -966,9 +978,6 @@
 [data-theme="dark"] .appShell .workspace {
   background-image: none;
 }
-.appShell aside > .brand {
-  padding: 18px 16px;
-}
 .appShell .railFoot {
   padding-bottom: 12px;
   color: #fff4e4;
@@ -1382,4 +1391,133 @@
 .rollMarkRow > input {
   margin-top: 7px;
   width: min(100%, 360px);
+}
+
+.content:is([data-section="finance"], [data-section="settings"])
+  .studentToolbar {
+  padding: 0 10px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.content:is([data-section="finance"], [data-section="settings"])
+  .studentToolbar
+  > .actions {
+  padding-block: 5px;
+}
+.historyImport {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.historyImport p {
+  margin: 0;
+}
+.historyFile {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.historyPicker {
+  position: relative;
+}
+.historyPicker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.historyPicker:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.historyFile small {
+  overflow-wrap: anywhere;
+}
+.historyImport textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.historyPreview {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.historyPreview .summaryNums {
+  padding: 0 0 10px;
+}
+
+@media (min-width: 1140px) {
+  .content[data-section="accounts"]
+    .moduleBoard:has(> .modulePanel ~ .modulePanel) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.content[data-section="accounts"] .pill {
+  white-space: nowrap;
+}
+@media (min-width: 1000px) {
+  .content[data-section="accounts"] td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .content[data-section="accounts"] td .actions {
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+}
+@media (min-width: 1000px) and (max-height: 780px) {
+  .appShell .campusHeader[data-section="dashboard"] .pageHeading {
+    padding-bottom: 6px;
+  }
+  .appShell .content[data-section="dashboard"] {
+    padding-block: 8px;
+  }
+  .appShell .content[data-section="dashboard"] .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 6px;
+    grid-auto-rows: minmax(62px, auto);
+  }
+  .appShell .content[data-section="dashboard"] .metric {
+    padding: 6px;
+  }
+  .appShell .content[data-section="dashboard"] .chart {
+    height: clamp(110px, 18vh, 152px);
+  }
+  .appShell .content[data-section="dashboard"] .cycleBreakdown {
+    min-height: 0;
+    padding-block: 5px;
+  }
+  .cycleWheel {
+    height: clamp(100px, 17vh, 135px);
+  }
+  .dashboardLower {
+    margin-bottom: 0;
+  }
+  .dashboardLower .tableScroll td,
+  .dashboardLower .tableScroll th {
+    padding-block: 4px;
+  }
+  .shortcutGrid button {
+    gap: 4px;
+    padding-block: 6px;
+  }
+}
+
+@media (min-width: 1140px) and (max-height: 680px) {
+  .appShell .content[data-section="dashboard"] .chart {
+    height: 108px;
+    margin-bottom: 6px;
+  }
+  .appShell .content[data-section="dashboard"] .charts {
+    margin-bottom: 6px;
+  }
+  .dashboardShortcuts .shortcutGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "./net";
 import { Table, useSchool } from "./ui";
 
@@ -16,6 +16,38 @@ export function HistoricalFinance() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [filename, setFilename] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [reading, setReading] = useState(false);
+
+  async function readBatch(file: File) {
+    setReading(true);
+    setSaved(false);
+    setError("");
+    setPreview(null);
+    setPayload("");
+    setFilename("");
+    try {
+      const text = (await file.text()).trim();
+      if (!text || text.length > 90000) {
+        throw new Error(
+          t(
+            "Choisissez un lot JSON de 1 à 90 000 caractères.",
+            "Choose a JSON batch with 1 to 90,000 characters.",
+          ),
+        );
+      }
+      setPayload(text);
+      setFilename(file.name);
+    } catch (cause) {
+      setError((cause as Error).message);
+      if (fileInput.current) fileInput.current.value = "";
+    } finally {
+      setReading(false);
+    }
+  }
+
   async function submit(apply: boolean) {
     setBusy(true);
     setError("");
@@ -28,7 +60,10 @@ export function HistoricalFinance() {
         });
         await queryClient.invalidateQueries({ queryKey: ["workspace"] });
         setPayload("");
+        setFilename("");
         setPreview(null);
+        setSaved(true);
+        if (fileInput.current) fileInput.current.value = "";
       } else {
         setPreview(
           await api<Preview>("finance/historical", {
@@ -51,57 +86,103 @@ export function HistoricalFinance() {
   ] as const;
   return (
     <section className="panel modulePanel">
-      <h3>{t("Reprise de l’historique Excel", "Import Excel history")}</h3>
-      <label>
-        {t("Lot JSON rapproché", "Reconciled JSON batch")}
-        <textarea
-          rows={3}
-          value={payload}
-          onChange={(e) => {
-            setPayload(e.target.value);
-            setPreview(null);
-          }}
-        />
-      </label>
-      <button
-        type="button"
-        className="softBtn"
-        disabled={!payload.trim() || busy}
-        onClick={() => void submit(false)}
-      >
-        {t("Prévisualiser le lot", "Preview batch")}
-      </button>
-      {preview && (
-        <>
-          <p>
-            {t("Opérations", "Entries")} · {preview.count}
-          </p>
-          <ul>
-            {categories.map(([key, label]) => (
-              <li key={key}>
-                {label} · {money(preview.totals[key])}
-              </li>
-            ))}
-          </ul>
+      <div className="panelHead">
+        <h3>{t("Reprise de l’historique Excel", "Import Excel history")}</h3>
+      </div>
+      <div className="historyImport">
+        <p>
+          {t(
+            "Choisissez le lot JSON préparé après le rapprochement du classeur Excel. Vérifiez les totaux avant d’enregistrer les opérations.",
+            "Choose the JSON batch prepared after reconciling the Excel workbook. Check the totals before recording the entries.",
+          )}
+        </p>
+        <div className="historyFile">
+          <label className="softBtn historyPicker">
+            {t("Choisir un fichier JSON", "Choose a JSON file")}
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              disabled={busy || reading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void readBatch(file);
+              }}
+            />
+          </label>
+          {filename && <small aria-live="polite">{filename}</small>}
           <button
             type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => void submit(true)}
+            className="softBtn"
+            disabled={!payload.trim() || busy || reading}
+            onClick={() => void submit(false)}
           >
-            {t(
-              "Valider et enregistrer l’historique",
-              "Approve and record history",
-            )}
+            {t("Prévisualiser le lot", "Preview batch")}
           </button>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+        </div>
+        <details>
+          <summary>
+            {t("Coller le contenu du lot", "Paste the batch contents")}
+          </summary>
+          <textarea
+            aria-label={t("Lot JSON rapproché", "Reconciled JSON batch")}
+            rows={3}
+            maxLength={90000}
+            disabled={busy || reading}
+            value={payload}
+            onChange={(event) => {
+              if (fileInput.current) fileInput.current.value = "";
+              setFilename("");
+              setPayload(event.target.value);
+              setPreview(null);
+              setSaved(false);
+              setError("");
+            }}
+          />
+        </details>
+        {preview && (
+          <div className="historyPreview">
+            <div className="summaryNums">
+              <div>
+                <small>{t("Opérations", "Entries")}</small>
+                <strong>{preview.count}</strong>
+              </div>
+              {categories.map(([key, label]) => (
+                <div key={key}>
+                  <small>{label}</small>
+                  <strong>{money(preview.totals[key])}</strong>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void submit(true)}
+            >
+              {t(
+                "Valider et enregistrer l’historique",
+                "Approve and record history",
+              )}
+            </button>
+          </div>
+        )}
+        {saved && (
+          <p role="status">
+            {t("Le lot a été enregistré.", "The batch was recorded.")}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="panelHead">
+        <h3>{t("Lots enregistrés", "Recorded batches")}</h3>
+      </div>
       <Table
+        pageSize={6}
         headers={[
           t("Source", "Source"),
           ...categories.map(([, value]) => value),
@@ -123,23 +204,26 @@ export function HistoricalFinance() {
           batch.reversedAt ? (
             t("Annulé", "Reversed")
           ) : (
-            <button
-              key="reverse"
-              type="button"
-              className="softBtn"
-              onClick={() =>
-                form({
-                  title: t(
-                    "Annuler le lot historique",
-                    "Reverse historical batch",
-                  ),
-                  path: "finance/historical/" + batch.id + "/reverse",
-                  fields: [],
-                })
-              }
-            >
-              {t("Annuler le lot", "Reverse batch")}
-            </button>
+            <div key="status" className="actions">
+              <span>{t("Enregistré", "Recorded")}</span>
+              <button
+                key="reverse"
+                type="button"
+                className="softBtn"
+                onClick={() =>
+                  form({
+                    title: t(
+                      "Annuler le lot historique",
+                      "Reverse historical batch",
+                    ),
+                    path: "finance/historical/" + batch.id + "/reverse",
+                    fields: [],
+                  })
+                }
+              >
+                {t("Annuler le lot", "Reverse batch")}
+              </button>
+            </div>
           ),
         ])}
       />

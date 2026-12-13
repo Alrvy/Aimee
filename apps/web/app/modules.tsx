@@ -30,10 +30,41 @@ import {
 } from "./ui";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./net";
-import { ExtraPanels } from "./extras";
+import { ExtraPanels, type FinanceView, type SettingsView } from "./extras";
 import { SchoolSchedule } from "./school-schedule";
 import { Roll } from "./roll";
 import { GradeSheet } from "./grade-sheet";
+function WorkspaceTabs<V extends string>({
+  label,
+  views,
+  active,
+  select,
+  actions,
+}: {
+  label: string;
+  views: readonly (readonly [V, string])[];
+  active: V;
+  select: (view: V) => void;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="studentToolbar">
+      <div className="studentTabs" role="group" aria-label={label}>
+        {views.map(([view, title]) => (
+          <button
+            key={view}
+            aria-pressed={active === view}
+            onClick={() => select(view)}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      {actions && <div className="actions">{actions}</div>}
+    </div>
+  );
+}
+
 export function Modules({ section: s }: { section: Section }) {
   const { d, t, en, money, form, act, go, period } = useSchool(),
     role = d.user.role;
@@ -46,6 +77,8 @@ export function Modules({ section: s }: { section: Section }) {
     [studentView, setStudentView] = useState<
       "list" | "profiles" | "enrolments"
     >("list");
+  const [financeView, setFinanceView] = useState<FinanceView>("overview");
+  const [settingsView, setSettingsView] = useState<SettingsView>("school");
   const [gradeSheet, setGradeSheet] = useState("");
   const selectedAssessment = d.assessments.find(
     (item) => item.id === gradeSheet && item.status === "draft",
@@ -139,9 +172,10 @@ export function Modules({ section: s }: { section: Section }) {
         {fmt.toUpperCase()}
       </a>
     );
-  const table = (h: string[], r: React.ReactNode[][]) => (
-    <Table headers={h} rows={r} />
+  const table = (h: string[], r: React.ReactNode[][], pageSize?: number) => (
+    <Table headers={h} rows={r} pageSize={pageSize} />
   );
+  const financeTable = (h: string[], r: React.ReactNode[][]) => table(h, r, 6);
   const date = (s: string) => s.slice(0, 10);
   const title = sections.find((v) => v[0] === s)![en ? 2 : 1];
   const panel = (
@@ -296,28 +330,20 @@ export function Modules({ section: s }: { section: Section }) {
     }
     return (
       <>
-        <div className="studentToolbar">
-          <div
-            className="studentTabs"
-            aria-label={t("Vues des élèves", "Student views")}
-          >
-            {tabs.map(([key, label]) => (
-              <button
-                key={key}
-                aria-pressed={studentView === key}
-                onClick={() => setStudentView(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {office && (
-            <div className="actions">
-              {enroll}
-              {exp("students", "xlsx")}
-            </div>
-          )}
-        </div>
+        <WorkspaceTabs
+          label={t("Vues des élèves", "Student views")}
+          views={tabs}
+          active={studentView}
+          select={setStudentView}
+          actions={
+            office && (
+              <>
+                {enroll}
+                {exp("students", "xlsx")}
+              </>
+            )
+          }
+        />
         {studentView === "enrolments" ? (
           <ExtraPanels section="students" />
         ) : (
@@ -670,85 +696,88 @@ export function Modules({ section: s }: { section: Section }) {
             onChange={(e) => search(e.target.value)}
           />
         </div>
-        {table(
-          [
-            t("Nom", "Name"),
-            "Email",
-            t("Fonction", "Role"),
-            t("Statut", "Status"),
-            s === "accounts" ? "Action" : "",
-          ],
-          users.map((u) => [
-            u.name,
-            u.email,
-            roleNames[u.role]?.[en ? 1 : 0],
-            <Pill key="active">
-              {u.active ? t("Actif", "Active") : t("Inactif", "Inactive")}
-            </Pill>,
-            s === "accounts" ? (
-              <div className="actions" key="actions">
-                <button
-                  className="textBtn"
-                  onClick={() =>
-                    form({
-                      title:
-                        t("Modifier le compte", "Edit account") +
-                        " · " +
-                        u.name,
-                      path: "users/" + u.id + "/edit",
-                      fields: [
-                        input(
-                          "name",
-                          t("Nom complet", "Full name"),
-                          "text",
-                          false,
+        <div key={s === "accounts" ? q : s}>
+          {table(
+            [
+              t("Nom", "Name"),
+              "Email",
+              t("Fonction", "Role"),
+              t("Statut", "Status"),
+              s === "accounts" ? "Action" : "",
+            ],
+            users.map((u) => [
+              u.name,
+              u.email,
+              roleNames[u.role]?.[en ? 1 : 0],
+              <Pill key="active">
+                {u.active ? t("Actif", "Active") : t("Inactif", "Inactive")}
+              </Pill>,
+              s === "accounts" ? (
+                <div className="actions" key="actions">
+                  <button
+                    className="textBtn"
+                    onClick={() =>
+                      form({
+                        title:
+                          t("Modifier le compte", "Edit account") +
+                          " · " +
                           u.name,
-                        ),
-                        input("email", "Email", "email", false, u.email),
-                      ],
-                    })
-                  }
-                >
-                  {t("Modifier", "Edit")}
-                </button>
-                {u.id !== d.user.id && (
-                  <>
-                    {actBtn(
-                      u.active
-                        ? t("Désactiver", "Deactivate")
-                        : t("Activer", "Activate"),
-                      "users/" + u.id + "/toggle",
-                      [],
-                      {},
-                      true,
-                    )}
-                    <button
-                      className="textBtn dangerAction"
-                      onClick={() =>
-                        form({
-                          title:
-                            t("Supprimer le compte", "Delete account") +
-                            " · " +
+                        path: "users/" + u.id + "/edit",
+                        fields: [
+                          input(
+                            "name",
+                            t("Nom complet", "Full name"),
+                            "text",
+                            false,
                             u.name,
-                          path: "users/" + u.id + "/delete",
-                          fields: [],
-                          description: t(
-                            "Ce compte sera retiré de la liste et ses sessions seront fermées. Les dossiers scolaires et les écritures associées seront conservés.",
-                            "This account will be removed and its sessions closed. Linked school and financial records will be kept.",
                           ),
-                        })
-                      }
-                    >
-                      {t("Supprimer", "Delete")}
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : (
-              ""
-            ),
-          ]),
-        )}
+                          input("email", "Email", "email", false, u.email),
+                        ],
+                      })
+                    }
+                  >
+                    {t("Modifier", "Edit")}
+                  </button>
+                  {u.id !== d.user.id && (
+                    <>
+                      {actBtn(
+                        u.active
+                          ? t("Désactiver", "Deactivate")
+                          : t("Activer", "Activate"),
+                        "users/" + u.id + "/toggle",
+                        [],
+                        {},
+                        true,
+                      )}
+                      <button
+                        className="textBtn dangerAction"
+                        onClick={() =>
+                          form({
+                            title:
+                              t("Supprimer le compte", "Delete account") +
+                              " · " +
+                              u.name,
+                            path: "users/" + u.id + "/delete",
+                            fields: [],
+                            description: t(
+                              "Ce compte sera retiré de la liste et ses sessions seront fermées. Les dossiers scolaires et les écritures associées seront conservés.",
+                              "This account will be removed and its sessions closed. Linked school and financial records will be kept.",
+                            ),
+                          })
+                        }
+                      >
+                        {t("Supprimer", "Delete")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                ""
+              ),
+            ]),
+            s === "accounts" ? 10 : undefined,
+          )}
+        </div>
       </>,
       admin
         ? actBtn(t("Créer un compte", "Create account"), "users", [
@@ -1016,171 +1045,181 @@ export function Modules({ section: s }: { section: Section }) {
         i.payments.map((p) => ({ ...p, who: who(i.enrollmentId) })),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const family = s === "familyFees";
+    const financeTabs: [FinanceView, string][] = [
+      ["overview", t("Vue d’ensemble", "Overview")],
+      ["payments", t("Encaissements", "Payments")],
+      ["expenses", t("Dépenses", "Expenses")],
+      ["cash", t("Caisse et salaires", "Cash and salaries")],
+      ["fees", t("Frais et services", "Fees and services")],
+    ];
+    if (cash) financeTabs.push(["history", t("Historique", "History")]);
     return (
       <>
-        {panel(
-          s === "familyFees"
-            ? t("Frais de scolarité", "School fees")
-            : t("Situation financière", "Financial position"),
-          <div className="summaryNums">
-            {[
-              [
-                t("Facturé net", "Net billed"),
-                d.invoices.reduce((s, i) => s + i.amount - i.discount, 0),
-              ],
-              [
-                t("Reste à payer", "Outstanding"),
-                d.invoices.reduce((s, i) => s + i.balance, 0),
-              ],
-              [
-                s === "familyFees"
-                  ? t("Déjà réglé", "Paid to date")
-                  : t("Dépenses", "Expenses"),
-                s === "familyFees"
-                  ? payments.reduce((sum, p) => sum + p.amount, 0)
-                  : d.expenses.reduce((s, i) => s + i.amount, 0),
-              ],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <small>{k}</small>
-                <strong>{money(+v)}</strong>
-              </div>
-            ))}
-          </div>,
-          role !== "parent" ? (
-            <>
-              {exp("finance", "csv")}
-              {exp("finance", "xlsx")}
-            </>
-          ) : null,
+        {!family && (
+          <WorkspaceTabs
+            label={t("Vues des finances", "Finance views")}
+            views={financeTabs}
+            active={financeView}
+            select={setFinanceView}
+            actions={<ExtraPanels section="finance" financeView="overview" />}
+          />
         )}
-        {panel(
-          s === "familyFees"
-            ? t("Factures de mes enfants", "My children’s invoices")
-            : t("Créances", "Invoices"),
-          table(
-            [
-              t("Élève", "Student"),
-              t("Facturé", "Billed"),
-              t("Solde dû", "Balance due"),
-              ...(cash ? ["Action"] : []),
-            ],
-            d.invoices.slice((page - 1) * 10, page * 10).map((i) => [
-              who(i.enrollmentId),
-              money(i.amount - i.discount),
-              i.balance < 0
-                ? t("Avance", "Credit") + " · " + money(-i.balance)
-                : money(i.balance),
-              ...(cash
-                ? [
-                    i.balance > 0 || i.lines.length > 0
-                      ? actBtn(
-                          t("Encaisser", "Record payment"),
-                          "payments",
-                          [
-                            {
-                              ...input(
-                                "amount",
-                                t("Montant XOF", "Amount XOF"),
-                                "number",
-                              ),
-                              min: 1,
-                            },
-                            {
-                              ...sel(
-                                "advance",
-                                t("Excédent", "Excess payment"),
-                                [
-                                  ["false", t("Refuser", "Reject")],
+        {(family || financeView === "overview") &&
+          panel(
+            s === "familyFees"
+              ? t("Frais de scolarité", "School fees")
+              : t("Situation financière", "Financial position"),
+            <div className="summaryNums">
+              {[
+                [
+                  t("Facturé net", "Net billed"),
+                  d.invoices.reduce((s, i) => s + i.amount - i.discount, 0),
+                ],
+                [
+                  t("Reste à payer", "Outstanding"),
+                  d.invoices.reduce((s, i) => s + i.balance, 0),
+                ],
+                [
+                  s === "familyFees"
+                    ? t("Déjà réglé", "Paid to date")
+                    : t("Dépenses", "Expenses"),
+                  s === "familyFees"
+                    ? payments.reduce((sum, p) => sum + p.amount, 0)
+                    : d.expenses.reduce((s, i) => s + i.amount, 0),
+                ],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <strong>{money(+v)}</strong>
+                </div>
+              ))}
+            </div>,
+            role !== "parent" ? (
+              <>
+                {exp("finance", "csv")}
+                {exp("finance", "xlsx")}
+              </>
+            ) : null,
+          )}
+        {(family || financeView === "overview") &&
+          panel(
+            s === "familyFees"
+              ? t("Factures de mes enfants", "My children’s invoices")
+              : t("Créances", "Invoices"),
+            table(
+              [
+                t("Élève", "Student"),
+                t("Facturé", "Billed"),
+                t("Solde dû", "Balance due"),
+                ...(cash ? ["Action"] : []),
+              ],
+              d.invoices.map((i) => [
+                who(i.enrollmentId),
+                money(i.amount - i.discount),
+                i.balance < 0
+                  ? t("Avance", "Credit") + " · " + money(-i.balance)
+                  : money(i.balance),
+                ...(cash
+                  ? [
+                      i.balance > 0 || i.lines.length > 0
+                        ? actBtn(
+                            t("Encaisser", "Record payment"),
+                            "payments",
+                            [
+                              {
+                                ...input(
+                                  "amount",
+                                  t("Montant XOF", "Amount XOF"),
+                                  "number",
+                                ),
+                                min: 1,
+                              },
+                              {
+                                ...sel(
+                                  "advance",
+                                  t("Excédent", "Excess payment"),
                                   [
-                                    "true",
-                                    t(
-                                      "Accepter comme avance",
-                                      "Keep as credit",
-                                    ),
+                                    ["false", t("Refuser", "Reject")],
+                                    [
+                                      "true",
+                                      t(
+                                        "Accepter comme avance",
+                                        "Keep as credit",
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
+                                initial: "false",
+                              },
+                              {
+                                ...input("payer", t("Payeur", "Payer")),
+                                optional: true,
+                              },
+                              sel(
+                                "method",
+                                t("Mode de paiement", "Payment method"),
+                                [
+                                  "Espèces",
+                                  "Orange Money",
+                                  "Wave",
+                                  "Moov Money",
+                                  "Virement",
+                                  "Autre",
+                                ].map((x) => [x, x]),
                               ),
-                              initial: "false",
-                            },
+                            ],
                             {
-                              ...input("payer", t("Payeur", "Payer")),
-                              optional: true,
+                              invoiceId: i.id,
+                              requestKey: crypto.randomUUID(),
                             },
-                            sel(
-                              "method",
-                              t("Mode de paiement", "Payment method"),
-                              [
-                                "Espèces",
-                                "Orange Money",
-                                "Wave",
-                                "Moov Money",
-                                "Virement",
-                                "Autre",
-                              ].map((x) => [x, x]),
-                            ),
-                          ],
-                          { invoiceId: i.id, requestKey: crypto.randomUUID() },
-                          true,
-                        )
-                      : "—",
-                  ]
-                : []),
-            ]),
-          ),
-          <>
-            <button
-              className="softBtn"
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              ‹
-            </button>
-            {page}
-            <button
-              className="softBtn"
-              disabled={page * 10 >= d.invoices.length}
-              onClick={() => setPage(page + 1)}
-            >
-              ›
-            </button>
-          </>,
-        )}
-        {panel(
-          t("Paiements récents", "Recent payments"),
-          table(
-            [
-              "Date",
-              t("Élève", "Student"),
-              t("Montant", "Amount"),
-              t("Mode", "Method"),
-              "Actions",
-            ],
-            payments.slice(0, 15).map((p) => [
-              date(p.createdAt),
-              p.who,
-              money(p.amount),
-              p.method,
-              <div key="acts" className="actions">
-                {pdf("receipt", p.id, t("Reçu", "Receipt"))}
-                {cash &&
-                  p.amount > 0 &&
-                  !payments.some((r) => r.reversalOf === p.id) &&
-                  actBtn(
-                    t("Annuler", "Reverse"),
-                    "payments/" + p.id + "/reverse",
-                    [],
-                    {},
-                    true,
-                  )}
-              </div>,
-            ]),
-          ),
-        )}
-        {role !== "parent" &&
+                            true,
+                          )
+                        : "—",
+                    ]
+                  : []),
+              ]),
+              family ? 10 : 6,
+            ),
+          )}
+        {(family || financeView === "payments") &&
+          panel(
+            t("Paiements récents", "Recent payments"),
+            financeTable(
+              [
+                "Date",
+                t("Élève", "Student"),
+                t("Montant", "Amount"),
+                t("Mode", "Method"),
+                "Actions",
+              ],
+              (family ? payments.slice(0, 15) : payments).map((p) => [
+                date(p.createdAt),
+                p.who,
+                money(p.amount),
+                p.method,
+                <div key="acts" className="actions">
+                  {pdf("receipt", p.id, t("Reçu", "Receipt"))}
+                  {cash &&
+                    p.amount > 0 &&
+                    !payments.some((r) => r.reversalOf === p.id) &&
+                    actBtn(
+                      t("Annuler", "Reverse"),
+                      "payments/" + p.id + "/reverse",
+                      [],
+                      {},
+                      true,
+                    )}
+                </div>,
+              ]),
+            ),
+          )}
+        {!family &&
+          financeView === "expenses" &&
+          role !== "parent" &&
           panel(
             t("Dépenses", "Expenses"),
-            table(
+            financeTable(
               [
                 t("Libellé", "Title"),
                 t("Catégorie", "Category"),
@@ -1211,10 +1250,12 @@ export function Modules({ section: s }: { section: Section }) {
                 )
               : null,
           )}
-        {role !== "parent" &&
+        {!family &&
+          financeView === "fees" &&
+          role !== "parent" &&
           panel(
             t("Cantine et livres", "Meals and books"),
-            table(
+            financeTable(
               [
                 t("Élève", "Student"),
                 t("Service", "Service"),
@@ -1282,10 +1323,11 @@ export function Modules({ section: s }: { section: Section }) {
               {exp("services", "xlsx")}
             </div>,
           )}
-        {(cash || d.transfers.length > 0) &&
+        {(family || financeView === "cash") &&
+          (cash || d.transfers.length > 0) &&
           panel(
             t("Versements de caisse", "Cash transfers"),
-            table(
+            financeTable(
               [
                 t("Date", "Date"),
                 t("Motif", "Reason"),
@@ -1316,6 +1358,9 @@ export function Modules({ section: s }: { section: Section }) {
                 )
               : null,
           )}
+        {!family && financeView !== "overview" && (
+          <ExtraPanels section="finance" financeView={financeView} />
+        )}
       </>
     );
   }
@@ -1510,113 +1555,131 @@ export function Modules({ section: s }: { section: Section }) {
   if (s === "settings")
     return (
       <>
-        {panel(
-          t("Carte scolaire", "School card"),
-          <p>
-            {d.individualCard
-              ? t("Carte individuelle activée", "Individual card enabled")
-              : t("Carte désactivée", "Card disabled")}
-          </p>,
-          actBtn(
-            t("Configurer la carte scolaire", "Configure school card"),
-            "settings/school-card",
-            [
-              {
-                ...sel("mode", t("Mode", "Mode"), [
-                  ["disabled", t("Désactivée", "Disabled")],
-                  ["individual", t("Carte individuelle", "Individual card")],
-                ]),
-                initial: d.individualCard ? "individual" : "disabled",
-              },
-            ],
-          ),
-        )}
-        {panel(
-          t("Établissement", "School"),
-          <div className="details">
-            <strong>{d.org.name}</strong>
-            <p>{d.org.address}</p>
-            <p>{d.org.phone}</p>
-            <small>Africa/Bamako · XOF</small>
-          </div>,
-          <>
-            {actBtn(t("Modifier", "Edit"), "settings", [
-              input("name", t("Nom", "Name"), "text", false, d.org.name),
-              input(
-                "address",
-                t("Adresse", "Address"),
-                "text",
-                false,
-                d.org.address,
-              ),
-              input(
-                "phone",
-                t("Téléphone", "Phone"),
-                "tel",
-                false,
-                d.org.phone,
-              ),
-            ])}
-            <button
-              className="softBtn"
-              onClick={() =>
-                form({
-                  title: t(
-                    "Rétablir les coordonnées Aimée",
-                    "Restore Aimée school details",
-                  ),
-                  path: "settings/restore-school",
-                  fields: [],
-                  description: [
-                    schoolDefaults.name,
-                    schoolDefaults.address,
-                    schoolDefaults.phone,
-                  ].join(" · "),
-                })
-              }
-            >
-              {t(
-                "Rétablir les coordonnées d’origine",
-                "Restore original school details",
-              )}
-            </button>
-          </>,
-        )}
-        {panel(
-          t("Année et périodes", "Year and periods"),
-          table(
-            [t("Période", "Period"), t("Début", "Start"), t("Fin", "End")],
-            d.year.periods.map((p) => [p.name, date(p.start), date(p.end)]),
-          ),
-          <>
-            {actBtn(
-              t("Activer une nouvelle année", "Activate new year"),
-              "settings/years",
-              [input("name", t("Année scolaire", "School year"))],
-            )}
-            {actBtn(
-              t("Ajouter une période", "Add period"),
-              "settings/periods",
+        <WorkspaceTabs
+          label={t("Vues des paramètres", "Settings views")}
+          views={[
+            ["school", t("Établissement", "School")],
+            ["calendar", t("Année scolaire", "School year")],
+            ["levels", t("Niveaux et tarifs", "Levels and fees")],
+            ["grading", t("Évaluations", "Assessments")],
+          ]}
+          active={settingsView}
+          select={setSettingsView}
+        />
+        {settingsView === "school" &&
+          panel(
+            t("Carte scolaire", "School card"),
+            <p className="details">
+              {d.individualCard
+                ? t("Carte individuelle activée", "Individual card enabled")
+                : t("Carte désactivée", "Card disabled")}
+            </p>,
+            actBtn(
+              t("Configurer la carte scolaire", "Configure school card"),
+              "settings/school-card",
               [
-                input("name", t("Nom", "Name")),
-                input("start", t("Début", "Start"), "date"),
-                input("end", t("Fin", "End"), "date"),
+                {
+                  ...sel("mode", t("Mode", "Mode"), [
+                    ["disabled", t("Désactivée", "Disabled")],
+                    ["individual", t("Carte individuelle", "Individual card")],
+                  ]),
+                  initial: d.individualCard ? "individual" : "disabled",
+                },
               ],
-              { yearId: d.year.id },
-            )}
-          </>,
-        )}
-        {panel(
-          t("Tarifs par niveau", "Fees by level"),
-          table(
-            [t("Niveau", "Level"), t("Tarif", "Fee")],
-            d.levels.map((l) => [l.name, money(l.fee)]),
-          ),
-          actBtn(t("Modifier un tarif", "Edit fee"), "settings/fees", [
-            sel("levelId", t("Niveau", "Level"), opts(d.levels)),
-            input("fee", t("Tarif XOF", "Fee XOF"), "number"),
-          ]),
-        )}
+            ),
+          )}
+        {settingsView === "school" &&
+          panel(
+            t("Établissement", "School"),
+            <div className="details">
+              <strong>{d.org.name}</strong>
+              <p>{d.org.address}</p>
+              <p>{d.org.phone}</p>
+              <small>Africa/Bamako · XOF</small>
+            </div>,
+            <>
+              {actBtn(t("Modifier", "Edit"), "settings", [
+                input("name", t("Nom", "Name"), "text", false, d.org.name),
+                input(
+                  "address",
+                  t("Adresse", "Address"),
+                  "text",
+                  false,
+                  d.org.address,
+                ),
+                input(
+                  "phone",
+                  t("Téléphone", "Phone"),
+                  "tel",
+                  false,
+                  d.org.phone,
+                ),
+              ])}
+              <button
+                className="softBtn"
+                onClick={() =>
+                  form({
+                    title: t(
+                      "Rétablir les coordonnées Aimée",
+                      "Restore Aimée school details",
+                    ),
+                    path: "settings/restore-school",
+                    fields: [],
+                    description: [
+                      schoolDefaults.name,
+                      schoolDefaults.address,
+                      schoolDefaults.phone,
+                    ].join(" · "),
+                  })
+                }
+              >
+                {t(
+                  "Rétablir les coordonnées d’origine",
+                  "Restore original school details",
+                )}
+              </button>
+            </>,
+          )}
+        {settingsView === "calendar" &&
+          panel(
+            t("Année et périodes", "Year and periods"),
+            table(
+              [t("Période", "Period"), t("Début", "Start"), t("Fin", "End")],
+              d.year.periods.map((p) => [p.name, date(p.start), date(p.end)]),
+              8,
+            ),
+            <>
+              {actBtn(
+                t("Activer une nouvelle année", "Activate new year"),
+                "settings/years",
+                [input("name", t("Année scolaire", "School year"))],
+              )}
+              {actBtn(
+                t("Ajouter une période", "Add period"),
+                "settings/periods",
+                [
+                  input("name", t("Nom", "Name")),
+                  input("start", t("Début", "Start"), "date"),
+                  input("end", t("Fin", "End"), "date"),
+                ],
+                { yearId: d.year.id },
+              )}
+            </>,
+          )}
+        {settingsView === "levels" &&
+          panel(
+            t("Tarifs par niveau", "Fees by level"),
+            table(
+              [t("Niveau", "Level"), t("Tarif", "Fee")],
+              d.levels.map((l) => [l.name, money(l.fee)]),
+              8,
+            ),
+            actBtn(t("Modifier un tarif", "Edit fee"), "settings/fees", [
+              sel("levelId", t("Niveau", "Level"), opts(d.levels)),
+              input("fee", t("Tarif XOF", "Fee XOF"), "number"),
+            ]),
+          )}
+        <ExtraPanels section="settings" settingsView={settingsView} />
       </>
     );
   return panel(

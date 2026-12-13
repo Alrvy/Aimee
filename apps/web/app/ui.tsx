@@ -93,7 +93,7 @@ export function Brand() {
     !school?.d.org.useOriginalLogo &&
     school?.d.files.find((f) => f.kind === "logo");
   return (
-    <div className="brand">
+    <div className={custom ? "brand" : "brand originalBrand"}>
       <span className="brandMark">
         <img
           alt="Groupe Scolaire Aimée"

@@ -44,6 +44,10 @@ try {
   );
   assert.equal(disabled.status(), 404);
   await nav("Paramètres");
+  await button("Année scolaire").click();
+  await page.getByRole("heading", { name: "Année et périodes" }).waitFor();
+  assert.equal(await button("Configurer la carte scolaire").count(), 0);
+  await button("Établissement").click();
   await button("Configurer la carte scolaire").click();
   await page
     .getByRole("dialog")
@@ -114,6 +118,12 @@ try {
     "/aimee-logo.jpg",
   );
   await nav("Utilisateurs");
+  const permissions = page.locator(".modulePanel").filter({
+    has: page.getByRole("heading", { name: "Habilitations par rôle" }),
+  });
+  assert.equal(await permissions.locator("tbody tr").count(), 10);
+  await permissions.getByRole("button", { name: "Page suivante" }).click();
+  assert.match(await permissions.locator(".tablePages").innerText(), /2 \/ /);
   await button("Créer un compte").click();
   await dialog.getByLabel("Nom complet").fill("Utilisateur du parcours");
   await dialog
@@ -122,6 +132,12 @@ try {
   await dialog.getByLabel("Rôle", { exact: true }).selectOption("supervisor");
   await dialog.getByLabel("Mot de passe initial").fill(randomUUID());
   await confirm();
+  const users = page.locator("main .modulePanel").first();
+  assert.equal(await users.locator("tbody tr").count(), 10);
+  await users.getByRole("button", { name: "Page suivante" }).click();
+  assert.match(await users.locator(".tablePages").innerText(), /^2 /);
+  assert.match(await permissions.locator(".tablePages").innerText(), /^2 /);
+  await page.getByRole("searchbox").fill("Utilisateur du parcours");
   const testAccount = page
     .getByRole("row")
     .filter({ hasText: "Utilisateur du parcours" });
@@ -384,13 +400,58 @@ try {
   await modal.getByLabel("Montant XOF").fill("100");
   await modal.getByLabel("Mode de paiement").selectOption("Wave");
   await confirm();
+  await button("Encaissements").click();
   const receipt = await page
     .getByRole("link", { name: "Reçu", exact: true })
     .first()
     .getAttribute("href");
   const payment = await page.request.get("http://127.0.0.1:3102" + receipt);
   assert.equal((await payment.body()).subarray(0, 4).toString(), "%PDF");
-  console.log("Cashier → payment → receipt PDF passed");
+  await button("Historique").click();
+  await page
+    .getByRole("heading", { name: "Reprise de l’historique Excel" })
+    .waitFor();
+  assert.equal(
+    await page.getByRole("heading", { name: "Paiements récents" }).count(),
+    0,
+  );
+  await page.getByLabel("Choisir un fichier JSON").setInputFiles({
+    name: "historique-recette.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        yearId: workspace.year.id,
+        source: "recette-navigateur",
+        workbookHash: randomUUID().replaceAll("-", "").repeat(2),
+        rows: [
+          {
+            kind: "transfer",
+            sheet: "Versements",
+            coordinate: "A1",
+            amount: 15000,
+            date: workspace.year.periods[0].start.slice(0, 10),
+            description: "Test d’aperçu",
+            person: "Comptabilité",
+            destination: "Caisse",
+          },
+        ],
+      }),
+    ),
+  });
+  const previewResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/finance/historical"),
+  );
+  await button("Prévisualiser le lot").click();
+  const preview = await previewResponse;
+  assert.ok(preview.ok(), await preview.text());
+  await button("Valider et enregistrer l’historique").waitFor();
+  assert.equal(
+    await page.locator(".historyPreview strong").first().innerText(),
+    "1",
+  );
+  console.log(
+    "Cashier → payment → receipt PDF and historical batch preview passed",
+  );
   let sectionsChecked = 0;
   for (const role of [
     "Super administrateur",

@@ -121,7 +121,7 @@ try {
   const permissions = page.locator(".modulePanel").filter({
     has: page.getByRole("heading", { name: "Habilitations par rôle" }),
   });
-  assert.equal(await permissions.locator("tbody tr").count(), 10);
+  assert.equal(await permissions.locator("tbody tr").count(), 7);
   await permissions.getByRole("button", { name: "Page suivante" }).click();
   assert.match(await permissions.locator(".tablePages").innerText(), /2 \/ /);
   await button("Créer un compte").click();

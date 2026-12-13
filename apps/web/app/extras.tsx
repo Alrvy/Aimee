@@ -519,7 +519,7 @@ export function ExtraPanels({
               t("Accès", "Access"),
               "Action",
             ]}
-            pageSize={10}
+            pageSize={7}
             rows={Object.entries(capabilities).flatMap(([k, roles]) =>
               roles.map((r) => {
                 const denied = d.restrictions.some(

@@ -14,6 +14,8 @@ import {
   KeyRound,
   ChevronDown,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Bell,
   Sun,
   Moon,
@@ -59,6 +61,7 @@ function App() {
     [period, setPeriod] = useState(""),
     [child, setChild] = useState(""),
     [mobile, setMobile] = useState(false),
+    [collapsed, setCollapsed] = useState(false),
     [profile, setProfile] = useState(false),
     [form, setForm] = useState<FormSpec | null>(null),
     [notice, notify] = useState(""),
@@ -311,6 +314,7 @@ function App() {
         <button
           key={k}
           title={t(fr, eng)}
+          aria-label={t(fr, eng)}
           aria-current={section === k ? "page" : undefined}
           className={section === k ? "navItem selected" : "navItem"}
           onClick={() => go(k)}
@@ -320,6 +324,9 @@ function App() {
           {section === k && <i />}
         </button>
       ));
+  const menuLabel = collapsed
+    ? t("Développer le menu", "Expand menu")
+    : t("Réduire le menu", "Collapse menu");
   const currentSection = sections.find((entry) => entry[0] === section)!;
   const SectionIcon = currentSection[3];
   const title = currentSection[en ? 2 : 1],
@@ -406,7 +413,13 @@ function App() {
       timeZone="Africa/Bamako"
     >
       <AppContext.Provider value={ctx}>
-        <div className={"appShell" + (mobile ? " mobileOpen" : "")}>
+        <div
+          className={
+            "appShell" +
+            (collapsed ? " collapsed" : "") +
+            (mobile ? " mobileOpen" : "")
+          }
+        >
           {mobile && (
             <button
               className="scrim"
@@ -414,7 +427,7 @@ function App() {
               onClick={closeOverlay}
             />
           )}
-          <aside>
+          <aside id="main-sidebar">
             <Brand />
             <nav aria-label={t("Navigation principale", "Main navigation")}>
               {nav([
@@ -448,6 +461,21 @@ function App() {
               <div className="campusPhoto" aria-hidden="true" />
               <header>
                 <div className="headerLeft">
+                  <button
+                    type="button"
+                    className="iconBtn menuDesk"
+                    title={menuLabel}
+                    aria-label={menuLabel}
+                    aria-controls="main-sidebar"
+                    aria-expanded={!collapsed}
+                    onClick={() => setCollapsed(!collapsed)}
+                  >
+                    {collapsed ? (
+                      <PanelLeftOpen size={18} aria-hidden="true" />
+                    ) : (
+                      <PanelLeftClose size={18} aria-hidden="true" />
+                    )}
+                  </button>
                   <button
                     className="iconBtn menuMobile"
                     aria-label="Menu"

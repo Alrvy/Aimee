@@ -364,6 +364,25 @@
   font: 400 23px/1.25 var(--display);
 }
 
+@media (min-width: 851px) {
+  .appShell.collapsed {
+    --railWidth: 76px;
+  }
+  .appShell.collapsed .railFoot {
+    display: none;
+  }
+  .campusHeader .headerLeft > .menuDesk {
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--green);
+  }
+}
+
 @media (max-width: 850px) {
   .appShell {
     --railWidth: 0px;

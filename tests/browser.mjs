@@ -33,6 +33,23 @@ try {
   await page.goto("http://127.0.0.1:3102");
   await page.getByText("Évolution des inscriptions").waitFor();
   console.log("Dashboard rendered");
+  const sidebar = page.locator("#main-sidebar");
+  const expandedWidth = await sidebar.evaluate((el) => el.offsetWidth);
+  await button("Réduire le menu").click();
+  assert.ok((await sidebar.evaluate((el) => el.offsetWidth)) < expandedWidth);
+  const studentsNav = sidebar.getByRole("button", {
+    name: "Élèves",
+    exact: true,
+  });
+  assert.equal(await studentsNav.locator("span").isVisible(), false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Menu").click();
+  assert.equal(await studentsNav.locator("span").isVisible(), true);
+  await button("Fermer le menu").click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await button("Développer le menu").click();
+  assert.equal(await sidebar.evaluate((el) => el.offsetWidth), expandedWidth);
+
   const workspace = await (
     await page.request.get("http://127.0.0.1:3102/api/v1/workspace")
   ).json();

@@ -45,7 +45,8 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Menu").click();
   assert.equal(await studentsNav.locator("span").isVisible(), true);
-  await button("Fermer le menu").click();
+  await page.goBack();
+  await page.locator(".appShell:not(.mobileOpen)").waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button("Développer le menu").click();
   assert.equal(await sidebar.evaluate((el) => el.offsetWidth), expandedWidth);

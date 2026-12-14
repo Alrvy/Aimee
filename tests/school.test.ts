@@ -884,7 +884,10 @@ test("recette sur PostgreSQL", async (t) => {
       status: "late",
     };
     await success(tea, "attendance", att);
-    await success(tea, "attendance", { ...att, status: "absent" });
+    const marked = await success(tea, "attendance", {
+      ...att,
+      status: "absent",
+    });
     assert.equal(
       (await view(parent)).attendance.filter(
         (e) =>
@@ -894,6 +897,12 @@ test("recette sur PostgreSQL", async (t) => {
       ).length,
       1,
     );
+    const deletePath = "attendance/" + marked.id + "/delete";
+    assert.equal((await call(parent, deletePath, {})).status, 403);
+    assert.equal((await call(other, deletePath, {})).status, 403);
+    await success(tea, deletePath, {});
+    assert.equal(await db.attendance.count({ where: { id: marked.id } }), 0);
+    assert.equal(await db.enrollment.count({ where: { id: child.id } }), 1);
     const lesson = d.lessons[0];
     assert.equal((await call(dir, "timetable", lesson)).status, 400);
   });

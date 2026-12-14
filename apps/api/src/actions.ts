@@ -621,6 +621,20 @@ export class ActionsController {
       return a;
     });
   }
+  @Post("attendance/:id/delete") async deleteAttendance(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, "teacher", "supervisor", "admin", "director");
+    return atomic(async (t) => {
+      const removed = await t.attendance.deleteMany({
+        where: { id, enrollment: scope(u) },
+      });
+      if (!removed.count) throw new ForbiddenException("Pointage inaccessible");
+      return audit(t, u, "présence.suppression", id);
+    });
+  }
   @Post("payments") async pay(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
     allow(u, "admin", "accountant");

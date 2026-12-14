@@ -131,7 +131,7 @@ export async function schoolData(
               ? { status: { in: ["absent", "late"] } }
               : {}),
           },
-          orderBy: { date: "desc" },
+          orderBy: [{ date: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
         })
       : [],
     academic

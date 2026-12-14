@@ -986,12 +986,14 @@ export function Modules({ section: s }: { section: Section }) {
         )}
       </>
     );
-  if (s === "attendance")
+  if (s === "attendance") {
+    const canManageAttendance =
+      (teach || role === "supervisor") &&
+      !d.user.directionScope &&
+      !denied(d.restrictions, role, "attendance");
     return (
       <>
-        {(teach || role === "supervisor") &&
-          !d.user.directionScope &&
-          !denied(d.restrictions, role, "attendance") && <Roll />}
+        {canManageAttendance && <Roll />}
         {panel(
           title,
           table(
@@ -1001,6 +1003,7 @@ export function Modules({ section: s }: { section: Section }) {
               t("Créneau", "Slot"),
               t("État", "State"),
               t("Justificatif", "Reason"),
+              ...(canManageAttendance ? ["Action"] : []),
             ],
             d.attendance
               .filter(
@@ -1010,34 +1013,44 @@ export function Modules({ section: s }: { section: Section }) {
                     (e) => e.id === a.enrollmentId && e.classId === cl,
                   ),
               )
-              .slice((page - 1) * 25, page * 25)
               .map((a) => [
                 who(a.enrollmentId),
                 a.date,
                 a.slot,
                 <Pill key="state">{status[a.status]}</Pill>,
                 a.reason || "—",
+                ...(canManageAttendance
+                  ? [
+                      <button
+                        key="delete"
+                        className="textBtn dangerAction"
+                        onClick={() =>
+                          form({
+                            title: t(
+                              "Retirer le pointage",
+                              "Remove attendance entry",
+                            ),
+                            path: "attendance/" + a.id + "/delete",
+                            fields: [],
+                            description: [
+                              who(a.enrollmentId),
+                              a.date,
+                              a.slot,
+                            ].join(" · "),
+                          })
+                        }
+                      >
+                        {t("Retirer le pointage", "Remove attendance entry")}
+                      </button>,
+                    ]
+                  : []),
               ]),
+            25,
           ),
-          <>
-            <button
-              className="softBtn"
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-            >
-              ‹
-            </button>
-            <button
-              className="softBtn"
-              disabled={page * 25 >= d.attendance.length}
-              onClick={() => setPage(page + 1)}
-            >
-              ›
-            </button>
-          </>,
         )}
       </>
     );
+  }
   if (s === "schedule") {
     const days = en
       ? [

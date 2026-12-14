@@ -343,6 +343,23 @@ try {
     .fill("Motif de recette");
   await button("Valider l’appel").click();
   await page.getByText("Appel enregistré.", { exact: true }).waitFor();
+  const attendanceRow = page
+    .getByRole("row")
+    .filter({ hasText: "Motif de recette" });
+  await attendanceRow
+    .getByRole("button", { name: "Retirer le pointage" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByText(/Lina Parcours/)
+    .waitFor();
+  await confirm();
+  await attendanceRow.waitFor({ state: "hidden" });
+  assert.equal(
+    await linaRoll.getByRole("radio", { name: "En retard" }).isChecked(),
+    false,
+  );
+
   await nav("Évaluations");
   await button("Nouvelle évaluation").click();
   modal = page.getByRole("dialog");

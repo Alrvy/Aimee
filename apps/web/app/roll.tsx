@@ -76,6 +76,8 @@ export function Roll() {
                 })),
               });
               await queryClient.invalidateQueries({ queryKey: ["workspace"] });
+              setMarks({});
+              setReasons({});
               setMessage(t("Appel enregistré.", "Roll call saved."));
             } catch (error) {
               setMessage((error as Error).message);

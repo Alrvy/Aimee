@@ -14,7 +14,8 @@ import { randomBytes } from "node:crypto";
 import { compare, hash } from "bcryptjs";
 import { z } from "zod";
 import { db } from "../../../packages/config/db";
-import { actor, digest, token, safeUser } from "./access";
+import { actor, authenticatedSession, digest, token, safeUser } from "./access";
+const PASSWORD_REMINDER_LIMIT = 3;
 const attempts = new Map<string, { n: number; until: number }>();
 const demo = () =>
   process.env.DEMO_MODE === "true" && process.env.NODE_ENV !== "production";
@@ -29,7 +30,8 @@ export class AuthController {
     return { demo: demo() };
   }
   @Get("me") async me(@Req() req: Request) {
-    return safeUser(await actor(req));
+    const { user, showPasswordReminder } = await authenticatedSession(req);
+    return { ...safeUser(user), showPasswordReminder };
   }
   @Post("login") async login(
     @Body() body: unknown,
@@ -63,12 +65,26 @@ export class AuthController {
       throw new UnauthorizedException("Identifiants invalides");
     }
     const value = randomBytes(32).toString("hex");
-    await db.session.create({
-      data: {
-        userId: u.id,
-        token: digest(value),
-        expires: new Date(now + 8 * 3600000),
-      },
+    const session = await db.$transaction(async (t) => {
+      const reminder = u.mustChange
+        ? await t.user.updateMany({
+            where: {
+              id: u.id,
+              mustChange: true,
+              passwordReminderCount: { lt: PASSWORD_REMINDER_LIMIT },
+            },
+            data: { passwordReminderCount: { increment: 1 } },
+          })
+        : null;
+      return t.session.create({
+        data: {
+          userId: u.id,
+          token: digest(value),
+          expires: new Date(now + 8 * 3600000),
+          showPasswordReminder: reminder?.count === 1,
+        },
+        select: { showPasswordReminder: true },
+      });
     });
     res.cookie("aimee_session", value, {
       httpOnly: true,
@@ -77,7 +93,10 @@ export class AuthController {
       path: "/",
       maxAge: 8 * 3600000,
     });
-    return safeUser(u);
+    return {
+      ...safeUser(u),
+      showPasswordReminder: session.showPasswordReminder,
+    };
   }
   @Post("logout") async logout(
     @Req() req: Request,

@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "passwordReminderCount" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Session" ADD COLUMN "showPasswordReminder" BOOLEAN NOT NULL DEFAULT false;

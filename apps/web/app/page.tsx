@@ -614,7 +614,7 @@ function App() {
               </div>
             </div>
             <main className="content" data-section={section} key={section}>
-              {user.mustChange && !reminderDismissed && (
+              {user.showPasswordReminder && !reminderDismissed && (
                 <div className="passwordReminder">
                   <ShieldCheck size={21} aria-hidden="true" />
                   <p role="status">

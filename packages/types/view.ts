@@ -10,4 +10,4 @@ export type Wire<T> = T extends Date
       ? { [K in keyof T]: Wire<T[K]> }
       : T;
 export type Workspace = Wire<View>;
-export type Member = Workspace["user"];
+export type Member = Workspace["user"] & { showPasswordReminder: boolean };

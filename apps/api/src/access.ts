@@ -19,7 +19,7 @@ export function token(req: Request) {
       ?.slice("aimee_session=".length) || ""
   );
 }
-export async function actor(req: Request) {
+export async function authenticatedSession(req: Request) {
   const s = await db.session.findUnique({
     where: { token: digest(token(req)) },
     include: { user: true },
@@ -57,7 +57,10 @@ export async function actor(req: Request) {
     }))
   )
     throw new ForbiddenException("Permission désactivée");
-  return s.user;
+  return s;
+}
+export async function actor(req: Request) {
+  return (await authenticatedSession(req)).user;
 }
 export function allow(u: User, ...roles: string[]) {
   if (!roles.includes(u.role)) throw new ForbiddenException("Accès refusé");

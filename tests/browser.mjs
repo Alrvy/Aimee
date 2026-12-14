@@ -219,6 +219,18 @@ try {
   await page.reload();
   await page.locator(".welcome").waitFor();
   assert.equal(await page.locator(".passwordReminder").count(), 0);
+  for (const loginNumber of [2, 3, 4]) {
+    await page.locator(".profile").click();
+    await button("Changer de compte").click();
+    await page.getByLabel("Adresse e-mail").fill(email);
+    await page.locator("#login-password").fill(password);
+    await button("Se connecter").click();
+    await page.locator(".welcome").waitFor();
+    assert.equal(
+      await page.locator(".passwordReminder").count(),
+      loginNumber <= 3 ? 1 : 0,
+    );
+  }
   await page.locator(".profile").click();
   await button("Changer le mot de passe").click();
   const passwordForm = page.getByRole("dialog");
@@ -247,7 +259,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   console.log(
-    "Initial password, dismissible reminder, optional change and mobile login passed",
+    "Three password reminders, password change and mobile login passed",
   );
   await switchRole("Secrétariat");
   await button("Inscrire un élève").click();

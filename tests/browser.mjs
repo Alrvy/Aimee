@@ -274,6 +274,35 @@ try {
     .waitFor();
   await button("Inscriptions").click();
   await page.getByText("Importer des inscriptions", { exact: true }).waitFor();
+  {
+    const response = await page.request.post(
+      "http://127.0.0.1:3102/api/v1/enrollments/import",
+      {
+        headers: { "x-aimee-request": "1" },
+        data: {
+          classId: workspace.classes.find((c) => c.name === "Petite section A")
+            .id,
+          csv: "Dossier temporaire;Recette;",
+          commit: true,
+        },
+      },
+    );
+    assert.ok(response.ok(), await response.text());
+    await page
+      .getByRole("textbox", { name: "Recherche" })
+      .fill("Dossier temporaire");
+    const row = page
+      .getByRole("row")
+      .filter({ hasText: "Dossier temporaire Recette" });
+    await row.getByRole("button", { name: "Modifier", exact: true }).click();
+    assert.equal(await modal.getByLabel("Date de naissance").inputValue(), "");
+    await modal.getByLabel("Date de naissance").fill("2022-03-02");
+    await confirm();
+    await row.getByRole("button", { name: "Supprimer", exact: true }).click();
+    await confirm();
+    await row.waitFor({ state: "hidden" });
+  }
+
   await nav("Emploi du temps");
   await page
     .getByLabel("Classe de l’emploi du temps")

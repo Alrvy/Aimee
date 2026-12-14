@@ -119,7 +119,7 @@ model Student {
   matricule String @unique
   firstName String
   lastName String
-  birthDate DateTime
+  birthDate DateTime?
   contact String?
   sex String?
   address String?

@@ -309,7 +309,11 @@ export class FilesController {
       );
       y = field(studentId, e.student.matricule, width - 110);
       y = field("Sexe", e.student.sex, width - 110);
-      y = field("Date de naissance", date(e.student.birthDate), width - 110);
+      y = field(
+        "Date de naissance",
+        e.student.birthDate ? date(e.student.birthDate) : null,
+        width - 110,
+      );
       y = field("Adresse du domicile", e.student.address);
       y = field("Code postal", e.student.postalCode);
       y = field("Ville", e.student.city);

@@ -113,6 +113,62 @@ test("recette sur PostgreSQL", async (t) => {
     },
   );
   await t.test(
+    "import sans date de naissance, correction et suppression du pointage de test",
+    async () => {
+      const intake = { classId: c.id, csv: "Prénom provisoire;Recette;" };
+      const preview = await success(sec, "enrollments/import", intake);
+      assert.deepEqual(preview, { valid: 1, errors: [], committed: false });
+      await success(sec, "enrollments/import", { ...intake, commit: true });
+      const list = await success(sec, "students?q=Prénom+provisoire");
+      const e = list.items[0];
+      assert.equal(e.student.birthDate, null);
+      const duplicate = await success(sec, "enrollments/import", {
+        ...intake,
+        csv: "Prénom provisoire;Recette;2021-04-15",
+      });
+      assert.equal(duplicate.valid, 0);
+      const edit = "students/" + e.student.id + "/edit";
+      const remove = "students/" + e.student.id + "/delete";
+      const change = {
+        firstName: "Dossier provisoire",
+        lastName: "Recette",
+        birthDate: "2021-04-15",
+      };
+      assert.equal((await call(tea, edit, change)).status, 403);
+      await success(sec, edit, change);
+      const revised = await db.student.findUniqueOrThrow({
+        where: { id: e.student.id },
+      });
+      assert.equal(revised.firstName, change.firstName);
+      assert.equal(
+        revised.birthDate?.toISOString().slice(0, 10),
+        change.birthDate,
+      );
+      await success(admin, "attendance", {
+        enrollmentId: e.id,
+        date: "2026-12-14",
+        slot: "Matin",
+        status: "present",
+      });
+      assert.equal((await call(tea, remove, {})).status, 403);
+      assert.equal(
+        (await call(admin, "students/" + created.studentId + "/delete", {}))
+          .status,
+        400,
+      );
+      await success(admin, remove, {});
+      assert.equal(await db.student.count({ where: { id: e.student.id } }), 0);
+      assert.equal(
+        await db.attendance.count({ where: { enrollmentId: e.id } }),
+        0,
+      );
+      assert.equal(
+        await db.invoice.count({ where: { enrollmentId: e.id } }),
+        0,
+      );
+    },
+  );
+  await t.test(
     "recherche des élèves par prénom, nom complet ou matricule",
     async () => {
       const student = (await view(sec)).enrollments.find(

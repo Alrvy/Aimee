@@ -215,7 +215,7 @@ export function Modules({ section: s }: { section: Section }) {
             firstName: string;
             lastName: string;
             archived: boolean;
-            birthDate?: string;
+            birthDate?: string | null;
             sex?: string | null;
           };
           classroom: { name: string };
@@ -299,6 +299,11 @@ export function Modules({ section: s }: { section: Section }) {
         : []),
     ] as const;
     const records = pageData.data?.items ?? [];
+    const canManage =
+      office &&
+      !d.user.directionScope &&
+      !denied(d.restrictions, role, "enrol");
+
     const pictures = new Map(
       d.files
         .filter((file) => file.kind === "photo")
@@ -344,223 +349,284 @@ export function Modules({ section: s }: { section: Section }) {
             )
           }
         />
-        {studentView === "enrolments" ? (
-          <ExtraPanels section="students" />
-        ) : (
-          <div className="studentWorkspace">
-            <section
-              className="studentSummary"
-              aria-label={t("Effectifs de l’année", "School year totals")}
-            >
-              {summary.map(({ label, count, icon: Icon }) => (
-                <div className="studentSummaryCard" key={label}>
-                  <span className="studentSummaryIcon">
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                  <div>
-                    <strong>{count}</strong>
-                    <span>{label}</span>
-                  </div>
+        <div className="studentWorkspace">
+          <section
+            className="studentSummary"
+            aria-label={t("Effectifs de l’année", "School year totals")}
+          >
+            {summary.map(({ label, count, icon: Icon }) => (
+              <div className="studentSummaryCard" key={label}>
+                <span className="studentSummaryIcon">
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <div>
+                  <strong>{count}</strong>
+                  <span>{label}</span>
                 </div>
-              ))}
-              <div className="studentIllustration" aria-hidden="true" />
-            </section>
-            {panel(
-              studentView === "profiles"
-                ? t("Profils des élèves", "Student profiles")
+              </div>
+            ))}
+            <div className="studentIllustration" aria-hidden="true" />
+          </section>
+          {panel(
+            studentView === "profiles"
+              ? t("Profils des élèves", "Student profiles")
+              : studentView === "enrolments"
+                ? t("Inscriptions de l’année", "Enrolments for the year")
                 : t("Liste des élèves", "Student list"),
-              <>
-                <div className="filters">
-                  <label>
-                    <Search size={16} />
-                    <input
-                      aria-label={t("Recherche", "Search")}
-                      value={q}
-                      onChange={(e) => {
-                        search(e.target.value);
-                        setPage(1);
-                      }}
-                      placeholder={t(
-                        "Nom, prénom ou matricule…",
-                        "First name, surname or student ID…",
-                      )}
-                    />
-                  </label>
-                  <select
-                    aria-label="Classe"
-                    value={cl}
+            <>
+              <div className="filters">
+                <label>
+                  <Search size={16} />
+                  <input
+                    aria-label={t("Recherche", "Search")}
+                    value={q}
                     onChange={(e) => {
-                      setCl(e.target.value);
+                      search(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder={t(
+                      "Nom, prénom ou matricule…",
+                      "First name, surname or student ID…",
+                    )}
+                  />
+                </label>
+                <select
+                  aria-label="Classe"
+                  value={cl}
+                  onChange={(e) => {
+                    setCl(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">
+                    {t("Toutes les classes", "All classes")}
+                  </option>
+                  {d.classes.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("Statut", "Status")}
+                  value={studentStatus}
+                  onChange={(e) => {
+                    setStudentStatus(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">
+                    {t("Tous les statuts", "All statuses")}
+                  </option>
+                  <option value="active">{t("Inscrits", "Enrolled")}</option>
+                  <option value="inactive">{t("Inactifs", "Inactive")}</option>
+                  <option value="archived">{t("Archivés", "Archived")}</option>
+                </select>
+                <button
+                  className="softBtn"
+                  onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
+                >
+                  {sort === "asc" ? "A → Z" : "Z → A"}
+                </button>
+              </div>
+              {pageData.isError ? (
+                <button className="softBtn" onClick={() => pageData.refetch()}>
+                  {t("Réessayer", "Retry")}
+                </button>
+              ) : studentView === "profiles" && records.length ? (
+                <div className="studentProfiles">
+                  {records.map((e, index) => (
+                    <article className="studentProfile" key={e.id}>
+                      {portrait(e, index)}
+                      <h4>
+                        {e.student.firstName} {e.student.lastName}
+                      </h4>
+                      <p>
+                        {e.classroom.name} · {e.student.matricule}
+                      </p>
+                      <Pill>{statusLabel(e)}</Pill>
+                      {office &&
+                        pdf(
+                          "dossier",
+                          e.id,
+                          t("Dossier d’inscription", "Enrolment file"),
+                        )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                table(
+                  [
+                    t("Matricule", "Student ID"),
+                    t("Élève", "Student"),
+                    t("Classe", "Class"),
+                    ...(office
+                      ? [t("Sexe", "Sex"), t("Naissance", "Date of birth")]
+                      : []),
+                    t("Statut", "Status"),
+                    t("Dossier", "Record"),
+                  ],
+                  records.map((e, i) => [
+                    e.student.matricule,
+                    <span key={e.id} className="person">
+                      {portrait(e, i)}
+                      {e.student.firstName} {e.student.lastName}
+                    </span>,
+                    e.classroom.name,
+                    ...(office
+                      ? [
+                          e.student.sex || "—",
+                          e.student.birthDate
+                            ? new Date(e.student.birthDate).toLocaleDateString(
+                                en ? "en-GB" : "fr-FR",
+                                {
+                                  timeZone: "UTC",
+                                },
+                              )
+                            : "—",
+                        ]
+                      : []),
+                    <span
+                      key="status"
+                      className={
+                        "pill " +
+                        (!e.active || e.student.archived ? "statusNeutral" : "")
+                      }
+                    >
+                      {statusLabel(e)}
+                    </span>,
+                    office ? (
+                      <div className="actions">
+                        {pdf(
+                          "certificate",
+                          e.id,
+                          t("Certificat", "Certificate"),
+                        )}
+                        {canManage && (
+                          <>
+                            {actBtn(
+                              t("Modifier", "Edit"),
+                              "students/" + e.student.id + "/edit",
+                              [
+                                input(
+                                  "firstName",
+                                  t("Prénom", "First name"),
+                                  "text",
+                                  false,
+                                  e.student.firstName,
+                                ),
+                                input(
+                                  "lastName",
+                                  t("Nom", "Last name"),
+                                  "text",
+                                  false,
+                                  e.student.lastName,
+                                ),
+                                input(
+                                  "birthDate",
+                                  t("Date de naissance", "Date of birth"),
+                                  "date",
+                                  true,
+                                  e.student.birthDate?.slice(0, 10),
+                                ),
+                                {
+                                  ...sel(
+                                    "sex",
+                                    t("Sexe", "Sex"),
+                                    [
+                                      ["F", "F"],
+                                      ["M", "M"],
+                                    ],
+                                    true,
+                                  ),
+                                  initial: e.student.sex ?? undefined,
+                                },
+                              ],
+                              { birthDate: null, sex: null },
+                              true,
+                            )}
+                            <button
+                              className="textBtn dangerAction"
+                              onClick={() =>
+                                form({
+                                  title:
+                                    t("Supprimer l’élève", "Delete student") +
+                                    " · " +
+                                    e.student.firstName +
+                                    " " +
+                                    e.student.lastName,
+                                  path: "students/" + e.student.id + "/delete",
+                                  fields: [],
+                                  description: t(
+                                    "Le dossier, son inscription et ses pointages seront retirés définitivement.",
+                                    "The record, enrolment and attendance entries will be permanently deleted.",
+                                  ),
+                                })
+                              }
+                            >
+                              {t("Supprimer", "Delete")}
+                            </button>
+                          </>
+                        )}
+                        {!e.student.archived &&
+                          actBtn(
+                            t("Archiver", "Archive"),
+                            "students/" + e.student.id + "/archive",
+                            [],
+                            {},
+                            true,
+                          )}
+                      </div>
+                    ) : (
+                      "—"
+                    ),
+                  ]),
+                )
+              )}
+              <div className="paging">
+                <small>
+                  {pageData.data?.total || 0} {t("élèves", "students")}
+                </small>
+                <label>
+                  <select
+                    aria-label={t("Élèves par page", "Students per page")}
+                    value={studentPageSize}
+                    onChange={(e) => {
+                      setStudentPageSize(Number(e.target.value));
                       setPage(1);
                     }}
                   >
-                    <option value="">
-                      {t("Toutes les classes", "All classes")}
-                    </option>
-                    {d.classes.map((c) => (
-                      <option value={c.id} key={c.id}>
-                        {c.name}
+                    {[7, 9, 12, 24].map((size) => (
+                      <option key={size} value={size}>
+                        {size} {t("par page", "per page")}
                       </option>
                     ))}
                   </select>
-                  <select
-                    aria-label={t("Statut", "Status")}
-                    value={studentStatus}
-                    onChange={(e) => {
-                      setStudentStatus(e.target.value);
-                      setPage(1);
-                    }}
-                  >
-                    <option value="">
-                      {t("Tous les statuts", "All statuses")}
-                    </option>
-                    <option value="active">{t("Inscrits", "Enrolled")}</option>
-                    <option value="inactive">
-                      {t("Inactifs", "Inactive")}
-                    </option>
-                    <option value="archived">
-                      {t("Archivés", "Archived")}
-                    </option>
-                  </select>
-                  <button
-                    className="softBtn"
-                    onClick={() => setSort(sort === "asc" ? "desc" : "asc")}
-                  >
-                    {sort === "asc" ? "A → Z" : "Z → A"}
-                  </button>
-                </div>
-                {pageData.isError ? (
-                  <button
-                    className="softBtn"
-                    onClick={() => pageData.refetch()}
-                  >
-                    {t("Réessayer", "Retry")}
-                  </button>
-                ) : studentView === "profiles" && records.length ? (
-                  <div className="studentProfiles">
-                    {records.map((e, index) => (
-                      <article className="studentProfile" key={e.id}>
-                        {portrait(e, index)}
-                        <h4>
-                          {e.student.firstName} {e.student.lastName}
-                        </h4>
-                        <p>
-                          {e.classroom.name} · {e.student.matricule}
-                        </p>
-                        <Pill>{statusLabel(e)}</Pill>
-                        {office &&
-                          pdf(
-                            "dossier",
-                            e.id,
-                            t("Dossier d’inscription", "Enrolment file"),
-                          )}
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  table(
-                    [
-                      t("Matricule", "Student ID"),
-                      t("Élève", "Student"),
-                      t("Classe", "Class"),
-                      ...(office
-                        ? [t("Sexe", "Sex"), t("Naissance", "Date of birth")]
-                        : []),
-                      t("Statut", "Status"),
-                      t("Dossier", "Record"),
-                    ],
-                    records.map((e, i) => [
-                      e.student.matricule,
-                      <span key={e.id} className="person">
-                        {portrait(e, i)}
-                        {e.student.firstName} {e.student.lastName}
-                      </span>,
-                      e.classroom.name,
-                      ...(office
-                        ? [
-                            e.student.sex || "—",
-                            e.student.birthDate
-                              ? new Date(
-                                  e.student.birthDate,
-                                ).toLocaleDateString(en ? "en-GB" : "fr-FR", {
-                                  timeZone: "UTC",
-                                })
-                              : "—",
-                          ]
-                        : []),
-                      <span
-                        key="status"
-                        className={
-                          "pill " +
-                          (!e.active || e.student.archived
-                            ? "statusNeutral"
-                            : "")
-                        }
-                      >
-                        {statusLabel(e)}
-                      </span>,
-                      office ? (
-                        <div className="actions">
-                          {pdf(
-                            "certificate",
-                            e.id,
-                            t("Certificat", "Certificate"),
-                          )}
-                          {!e.student.archived &&
-                            actBtn(
-                              t("Archiver", "Archive"),
-                              "students/" + e.student.id + "/archive",
-                              [],
-                              {},
-                              true,
-                            )}
-                        </div>
-                      ) : (
-                        "—"
-                      ),
-                    ]),
-                  )
-                )}
-                <div className="paging">
-                  <small>
-                    {pageData.data?.total || 0} {t("élèves", "students")}
-                  </small>
-                  <label>
-                    <select
-                      aria-label={t("Élèves par page", "Students per page")}
-                      value={studentPageSize}
-                      onChange={(e) => {
-                        setStudentPageSize(Number(e.target.value));
-                        setPage(1);
-                      }}
-                    >
-                      {[7, 9, 12, 24].map((size) => (
-                        <option key={size} value={size}>
-                          {size} {t("par page", "per page")}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    aria-label="Previous"
-                    disabled={page <= 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  {page}
-                  <button
-                    aria-label="Next"
-                    disabled={
-                      page * studentPageSize >= (pageData.data?.total || 0)
-                    }
-                    onClick={() => setPage(page + 1)}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </>,
-            )}
+                </label>
+                <button
+                  aria-label="Previous"
+                  disabled={page <= 1}
+                  onClick={() => setPage(page - 1)}
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                {page}
+                <button
+                  aria-label="Next"
+                  disabled={
+                    page * studentPageSize >= (pageData.data?.total || 0)
+                  }
+                  onClick={() => setPage(page + 1)}
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </>,
+          )}
+        </div>
+        {studentView === "enrolments" && (
+          <div className="moduleBoard">
+            <ExtraPanels section="students" />
           </div>
         )}
       </>

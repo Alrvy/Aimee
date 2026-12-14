@@ -77,6 +77,22 @@ export const enrollmentInput = z.object({
   parentId: id.optional(),
   discount: z.coerce.number().int().min(0).default(0),
 });
+export function studentIdentity(
+  u: User,
+  firstName: string,
+  lastName: string,
+  birthDate?: string | null,
+): Prisma.StudentWhereInput {
+  return {
+    enrollments: { some: scope(u) },
+    firstName: { equals: firstName, mode: "insensitive" },
+    lastName: { equals: lastName, mode: "insensitive" },
+    ...(birthDate
+      ? { OR: [{ birthDate: new Date(birthDate) }, { birthDate: null }] }
+      : {}),
+  };
+}
+
 export async function enrol(
   t: Prisma.TransactionClient,
   u: User,
@@ -117,18 +133,12 @@ export async function enrol(
     if (
       !v.firstName ||
       !v.lastName ||
-      !v.birthDate ||
-      v.birthDate > new Date().toISOString().slice(0, 10)
+      (v.birthDate && v.birthDate > new Date().toISOString().slice(0, 10))
     )
       invalid("Vérifiez l’identité et la date de naissance");
     if (
       await t.student.findFirst({
-        where: {
-          enrollments: { some: scope(u) },
-          firstName: { equals: v.firstName, mode: "insensitive" },
-          lastName: { equals: v.lastName, mode: "insensitive" },
-          birthDate: new Date(v.birthDate),
-        },
+        where: studentIdentity(u, v.firstName, v.lastName, v.birthDate),
       })
     )
       invalid("Dossier existant · utilisez la réinscription");
@@ -137,7 +147,7 @@ export async function enrol(
         matricule: "AIMEE-" + randomUUID().slice(0, 8).toUpperCase(),
         firstName: v.firstName,
         lastName: v.lastName,
-        birthDate: new Date(v.birthDate),
+        birthDate: v.birthDate ? new Date(v.birthDate) : null,
         contact: v.contact,
         sex: v.sex,
         address: v.address,
@@ -205,6 +215,110 @@ export class ActionsController {
     const v = enrollmentInput.parse(body);
     return atomic((t) => enrol(t, u, v));
   }
+  @Post("students/:id/edit") async editStudent(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, ...management);
+    const v = z
+      .object({
+        firstName: str,
+        lastName: str,
+        birthDate: date.nullable().optional(),
+        sex: z.enum(["F", "M"]).nullable().optional(),
+      })
+      .parse(body);
+    if (v.birthDate && v.birthDate > new Date().toISOString().slice(0, 10))
+      invalid("Vérifiez la date de naissance");
+    return atomic(async (t) => {
+      const student = await t.student.findUniqueOrThrow({
+        where: { id, enrollments: { some: scope(u) } },
+        select: { id: true, birthDate: true },
+      });
+      const birthDate =
+        v.birthDate === undefined
+          ? student.birthDate?.toISOString().slice(0, 10)
+          : v.birthDate;
+      if (
+        await t.student.count({
+          where: {
+            id: { not: id },
+            ...studentIdentity(u, v.firstName, v.lastName, birthDate),
+          },
+        })
+      )
+        invalid("Un autre dossier porte cette identité");
+      await t.student.update({
+        where: { id },
+        data: {
+          firstName: v.firstName,
+          lastName: v.lastName,
+          birthDate: birthDate ? new Date(birthDate) : null,
+          sex: v.sex,
+        },
+      });
+      return audit(t, u, "élève.modification", id);
+    });
+  }
+
+  @Post("students/:id/delete") async deleteStudent(
+    @Req() req: Request,
+    @Param("id") id: string,
+  ) {
+    const u = await actor(req);
+    allow(u, ...management);
+    return atomic(async (t) => {
+      const student = await t.student.findUniqueOrThrow({
+        where: { id, enrollments: { some: scope(u), every: scope(u) } },
+        select: {
+          userId: true,
+          _count: { select: { legalGuardians: true, parents: true } },
+          enrollments: {
+            select: {
+              id: true,
+              invoice: {
+                select: { id: true, _count: { select: { payments: true } } },
+              },
+              _count: {
+                select: {
+                  grades: true,
+                  reports: true,
+                  dailyCare: true,
+                  historicalEntries: true,
+                  services: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      const [enrollment] = student.enrollments;
+      if (
+        student.enrollments.length !== 1 ||
+        student.userId ||
+        Object.values(student._count).some(Boolean) ||
+        Object.values(enrollment._count).some(Boolean) ||
+        enrollment.invoice?._count.payments ||
+        (await t.privateFile.count({
+          where: { kind: "photo", ownerId: enrollment.id },
+        }))
+      )
+        invalid("Ce dossier est lié à d’autres données. Utilisez l’archivage.");
+      if (enrollment.invoice) {
+        await t.invoiceLine.deleteMany({
+          where: { invoiceId: enrollment.invoice.id },
+        });
+        await t.invoice.delete({ where: { id: enrollment.invoice.id } });
+      }
+      await t.attendance.deleteMany({ where: { enrollmentId: enrollment.id } });
+      await t.enrollment.delete({ where: { id: enrollment.id } });
+      await t.student.delete({ where: { id } });
+      return audit(t, u, "élève.suppression", id);
+    });
+  }
+
   @Post("students/:id/archive") async archive(
     @Req() req: Request,
     @Param("id") id: string,

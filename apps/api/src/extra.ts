@@ -30,7 +30,7 @@ import {
   management,
   scope,
 } from "./access";
-import { enrol, enrollmentInput } from "./actions";
+import { enrol, enrollmentInput, studentIdentity } from "./actions";
 import { db } from "../../../packages/config/db";
 import { schoolData } from "./school";
 const str = z.string().trim().min(1).max(180);
@@ -145,40 +145,43 @@ export class ExtraController {
       });
       const errors: string[] = [];
       const valid = [];
-      const seen = new Set<string>();
+      const seen = new Map<string, Set<string>>();
       for (const [i, line] of records.entries()) {
         const parts = line.split(";").map((s) => s.trim());
-        const [firstName, lastName, birthDate] = parts;
+        const [firstName, lastName, birthDate = ""] = parts;
         const row = enrollmentInput.safeParse({
           firstName,
           lastName,
-          birthDate,
+          birthDate: birthDate || undefined,
           classId: c.id,
         });
         if (
-          parts.length !== 3 ||
+          parts.length < 2 ||
+          parts.length > 3 ||
           !row.success ||
           birthDate > new Date().toISOString().slice(0, 10)
         ) {
           errors.push("Ligne " + (i + 1) + " : identité ou date invalide");
           continue;
         }
-        const key = parts.join("|").toLowerCase();
+        const key = JSON.stringify([
+          firstName.toLowerCase(),
+          lastName.toLowerCase(),
+        ]);
+        const dates = seen.get(key) ?? new Set<string>();
         if (
-          seen.has(key) ||
+          dates.has(birthDate) ||
+          dates.has("") ||
+          (!birthDate && dates.size > 0) ||
           (await t.student.count({
-            where: {
-              enrollments: { some: scope(u) },
-              firstName: { equals: firstName, mode: "insensitive" },
-              lastName: { equals: lastName, mode: "insensitive" },
-              birthDate: new Date(birthDate),
-            },
+            where: studentIdentity(u, firstName, lastName, birthDate),
           }))
         ) {
-          errors.push("Ligne " + (i + 1) + " : doublon");
+          errors.push("Ligne " + (i + 1) + " : doublon ou homonyme à vérifier");
           continue;
         }
-        seen.add(key);
+        dates.add(birthDate);
+        seen.set(key, dates);
         valid.push(row.data);
       }
       if (c.capacity && used + valid.length > c.capacity)

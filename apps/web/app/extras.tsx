@@ -283,8 +283,8 @@ export function ExtraPanels({
             </label>
             <label className="csvLabel">
               {t(
-                "Une ligne par élève : prénom;nom;AAAA-MM-JJ",
-                "One row per student: first name;last name;YYYY-MM-DD",
+                "Une ligne par élève : prénom;nom;AAAA-MM-JJ (date facultative)",
+                "One row per student: first name;last name;YYYY-MM-DD (date optional)",
               )}
               <textarea
                 rows={4}

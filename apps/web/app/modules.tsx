@@ -31,6 +31,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./net";
 import { ExtraPanels, type FinanceView, type SettingsView } from "./extras";
+import { ImportedPayments } from "./historical-finance";
 import { SchoolSchedule } from "./school-schedule";
 import { Roll } from "./roll";
 import { GradeSheet } from "./grade-sheet";
@@ -78,6 +79,9 @@ export function Modules({ section: s }: { section: Section }) {
       "list" | "profiles" | "enrolments"
     >("list");
   const [financeView, setFinanceView] = useState<FinanceView>("overview");
+  const [paymentView, setPaymentView] = useState<"live" | "imported" | null>(
+    null,
+  );
   const [settingsView, setSettingsView] = useState<SettingsView>("school");
   const [gradeSheet, setGradeSheet] = useState("");
   const selectedAssessment = d.assessments.find(
@@ -1125,6 +1129,26 @@ export function Modules({ section: s }: { section: Section }) {
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const family = s === "familyFees";
+    const hasImportedPayments = d.historicalPayments.length > 0;
+    const selectedPeriod = d.year.periods.find((item) => item.id === period);
+    const importedPayments = selectedPeriod
+      ? d.historicalPayments.filter(
+          (payment) =>
+            payment.date &&
+            date(payment.date) >= date(selectedPeriod.start) &&
+            date(payment.date) <= date(selectedPeriod.end),
+        )
+      : d.historicalPayments;
+    const showImportedPayments =
+      hasImportedPayments &&
+      (paymentView === "imported" || (!paymentView && !payments.length));
+    const paymentViews = [
+      ["live", t("Paiements récents", "Recent payments")],
+      [
+        "imported",
+        t("Paiements repris d’Excel", "Payments imported from Excel"),
+      ],
+    ] as const;
     const financeTabs: [FinanceView, string][] = [
       ["overview", t("Vue d’ensemble", "Overview")],
       ["payments", t("Encaissements", "Payments")],
@@ -1173,6 +1197,34 @@ export function Modules({ section: s }: { section: Section }) {
                   <strong>{money(+v)}</strong>
                 </div>
               ))}
+              {!family && hasImportedPayments && (
+                <div>
+                  <small>
+                    {t(
+                      "Encaissements repris d’Excel",
+                      "Receipts imported from Excel",
+                    )}
+                  </small>
+                  <strong>
+                    {money(
+                      importedPayments.reduce(
+                        (sum, payment) => sum + payment.amount,
+                        0,
+                      ),
+                    )}
+                  </strong>
+                  <button
+                    className="textBtn"
+                    onClick={() => {
+                      setPaymentView("imported");
+                      setFinanceView("payments");
+                    }}
+                  >
+                    {t("Voir les paiements importés", "View imported payments")}
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              )}
             </div>,
             role !== "parent" ? (
               <>
@@ -1261,7 +1313,21 @@ export function Modules({ section: s }: { section: Section }) {
               family ? 10 : 6,
             ),
           )}
-        {(family || financeView === "payments") &&
+        {!family && financeView === "payments" && hasImportedPayments && (
+          <WorkspaceTabs
+            label={t("Origine des paiements", "Payment source")}
+            views={paymentViews}
+            active={showImportedPayments ? "imported" : "live"}
+            select={setPaymentView}
+          />
+        )}
+        {!family && financeView === "payments" && showImportedPayments && (
+          <ImportedPayments
+            payments={importedPayments}
+            filteredByPeriod={!!selectedPeriod}
+          />
+        )}
+        {(family || (financeView === "payments" && !showImportedPayments)) &&
           panel(
             t("Paiements récents", "Recent payments"),
             financeTable(

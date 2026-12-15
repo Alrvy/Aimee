@@ -58,16 +58,19 @@ export function SignIn({
           )}
         </p>
         <div className="signInPanel">
-          <button
-            type="button"
-            className="signInLanguage"
-            onClick={toggleLanguage}
-          >
-            <Globe2 size={15} />
-            {en ? "Français" : "English"}
-          </button>
           <div className="signInBody">
-            <h1>{t("Connexion", "Sign in")}</h1>
+            <div className="signInHeader">
+              <h1>{t("Connexion", "Sign in")}</h1>
+              <button
+                type="button"
+                className="signInLanguage"
+                lang={en ? "fr" : "en"}
+                onClick={toggleLanguage}
+              >
+                <Globe2 size={15} />
+                {en ? "Français" : "English"}
+              </button>
+            </div>
             {changed && (
               <p role="status" className="signInSuccess">
                 {t(

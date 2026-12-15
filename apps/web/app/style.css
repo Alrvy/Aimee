@@ -973,15 +973,18 @@ tr:last-child td {
   font-size: 13px;
 }
 .signInPanel {
-  position: relative;
   display: grid;
   align-items: center;
   padding: 82px clamp(30px, 5vw, 80px) 56px;
 }
+.signInHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
 .signInLanguage {
-  position: absolute;
-  top: 21px;
-  right: 24px;
   gap: 7px;
   color: var(--muted);
   font-weight: 600;
@@ -1152,8 +1155,6 @@ tr:last-child td {
     padding: 26px 22px;
   }
   .signInLanguage {
-    top: 22px;
-    right: 22px;
     font-size: 12px;
   }
   .signInBody {
@@ -1161,7 +1162,6 @@ tr:last-child td {
   }
   .signInBody h1 {
     font-size: 38px;
-    padding-right: 72px;
   }
   .signInIntro {
     margin: 10px 0 20px;

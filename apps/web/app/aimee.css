@@ -364,14 +364,9 @@
 }
 .signIn .signInBody h1 {
   font-size: 40px;
-  padding: 0;
 }
 .signIn .signInField {
   border-radius: 6px;
-}
-.signIn .signInLanguage {
-  top: 23px;
-  right: clamp(18px, 6vw, 48px);
 }
 .signInMotto {
   margin: 0;
@@ -445,9 +440,6 @@
   }
   .signIn .signInPanel {
     padding-inline: 20px;
-  }
-  .signIn .signInLanguage {
-    right: 20px;
   }
 }
 
@@ -1486,6 +1478,22 @@
 }
 .historyPreview .summaryNums {
   padding: 0 0 10px;
+}
+.importedPaymentsNote {
+  margin: 10px 16px 0;
+}
+.importedPayments td {
+  white-space: normal;
+}
+.importedPayments td small {
+  display: block;
+  color: var(--muted);
+}
+.importedPayments td:last-child {
+  white-space: nowrap;
+}
+.importedPayments .filters input {
+  width: min(250px, 100%);
 }
 
 @media (min-width: 1140px) {

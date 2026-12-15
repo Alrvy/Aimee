@@ -500,6 +500,13 @@ test("recette sur PostgreSQL", async (t) => {
       });
       assert.equal(records.length, 1);
       assert.equal(records[0].date, null);
+      const importedPayments = (await view(cash)).historicalPayments;
+      assert.equal(importedPayments.length, 1);
+      assert.equal(importedPayments[0].amount, 200);
+      assert.equal(importedPayments[0].period, "octobre");
+      assert.ok(importedPayments[0].enrollment?.student.matricule);
+      assert.equal((await view(sec)).historicalPayments.length, 0);
+      assert.equal((await view(parent)).historicalPayments.length, 0);
       assert.equal(
         (
           await db.invoice.findUniqueOrThrow({
@@ -513,6 +520,7 @@ test("recette sur PostgreSQL", async (t) => {
         (await view(cookie)).historicalBatches.find((b) => b.id === imported.id)
           ?.reversedAt,
       );
+      assert.equal((await view(cash)).historicalPayments.length, 0);
       await db.feeSchedule.delete({
         where: {
           levelId_yearId_title: {

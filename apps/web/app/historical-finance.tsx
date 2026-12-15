@@ -1,8 +1,92 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import type { Workspace } from "../../../packages/types/view";
 import { api } from "./net";
 import { Table, useSchool } from "./ui";
+
+export function ImportedPayments({
+  payments,
+  filteredByPeriod,
+}: {
+  payments: Workspace["historicalPayments"];
+  filteredByPeriod: boolean;
+}) {
+  const { t, money } = useSchool();
+  const [query, setQuery] = useState("");
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = payments.filter(({ enrollment }) => {
+    if (!terms.length) return true;
+    if (!enrollment) return false;
+    const { student, classroom } = enrollment;
+    const searchable =
+      `${student.firstName} ${student.lastName} ${student.matricule} ${classroom.name}`.toLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  });
+  const feeLabels: Record<string, string> = {
+    inscription: t("Inscription", "Enrolment"),
+    scolarite: t("Scolarité", "Tuition"),
+    cantine: t("Cantine", "Meals"),
+    livres: t("Livres", "Books"),
+  };
+  const searchLabel = t(
+    "Nom, prénom, matricule ou classe",
+    "Name, student ID or class",
+  );
+  return (
+    <section className="panel modulePanel importedPayments">
+      <div className="panelHead">
+        <h3>
+          {t("Détail des paiements repris d’Excel", "Imported payment details")}
+        </h3>
+      </div>
+      {filteredByPeriod && (
+        <p className="importedPaymentsNote">
+          {t(
+            "Les paiements sans date sont visibles avec « Toutes les périodes ».",
+            "Choose ‘All periods’ to see payments without a date.",
+          )}
+        </p>
+      )}
+      <div className="filters">
+        <label>
+          <input
+            type="search"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+      </div>
+      <Table
+        key={query}
+        pageSize={6}
+        headers={[
+          t("Élève", "Student"),
+          t("Frais", "Fee"),
+          t("Montant", "Amount"),
+        ]}
+        rows={rows.map(({ enrollment, category, period, date, amount }) => [
+          enrollment ? (
+            <div key="student">
+              {enrollment.student.firstName} {enrollment.student.lastName}
+              <small>{enrollment.classroom.name}</small>
+            </div>
+          ) : (
+            t("Dossier indisponible", "Student record unavailable")
+          ),
+          <div key="fee">
+            {feeLabels[category] ?? category}
+            {period && period !== category && <small>{period}</small>}
+            {date && <small>{date.slice(0, 10)}</small>}
+          </div>,
+          money(amount),
+        ])}
+      />
+    </section>
+  );
+}
 
 type Preview = {
   fingerprint: string;

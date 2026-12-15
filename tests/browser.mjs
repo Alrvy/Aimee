@@ -30,6 +30,24 @@ async function confirm() {
   await modal.waitFor({ state: "hidden", timeout: 15000 });
 }
 try {
+  const signInContext = await browser.newContext({
+    viewport: { width: 320, height: 844 },
+  });
+  const signIn = await signInContext.newPage();
+  await signIn.addInitScript(() => localStorage.setItem("aimee-logout", "1"));
+  await signIn.goto("http://127.0.0.1:3102");
+  await signIn.getByRole("button", { name: "English", exact: true }).click();
+  await signIn.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  await signIn.getByText("Learning today, thriving tomorrow.").waitFor();
+  await signIn.reload();
+  await signIn.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  await signIn.setViewportSize({ width: 1536, height: 864 });
+  await signIn.getByRole("button", { name: "Français", exact: true }).click();
+  await signIn
+    .getByRole("heading", { name: "Connexion", exact: true })
+    .waitFor();
+  await signInContext.close();
+
   await page.goto("http://127.0.0.1:3102");
   await page.getByText("Évolution des inscriptions").waitFor();
   console.log("Dashboard rendered");
@@ -501,6 +519,15 @@ try {
         workbookHash: randomUUID().replaceAll("-", "").repeat(2),
         rows: [
           {
+            kind: "payment",
+            category: "scolarite",
+            sheet: "Scolarité",
+            coordinate: "B2",
+            amount: 12500,
+            enrollmentId: enrolment,
+            period: "octobre",
+          },
+          {
             kind: "transfer",
             sheet: "Versements",
             coordinate: "A1",
@@ -523,8 +550,39 @@ try {
   await button("Valider et enregistrer l’historique").waitFor();
   assert.equal(
     await page.locator(".historyPreview strong").first().innerText(),
-    "1",
+    "2",
   );
+  await button("Valider et enregistrer l’historique").click();
+  await page.getByText("Le lot a été enregistré.", { exact: true }).waitFor();
+  await button("Vue d’ensemble").click();
+  const importedTotal = page.locator(".summaryNums > div", {
+    hasText: "Encaissements repris d’Excel",
+  });
+  assert.equal(
+    (await importedTotal.locator("strong").innerText()).replace(/\s/g, ""),
+    "12500XOF",
+  );
+  await button("Voir les paiements importés").click();
+  const importedList = page.getByRole("table");
+  const importedStudent = workspace.enrollments[0].student;
+  const importedRow = importedList.getByRole("row").filter({
+    hasText: `${importedStudent.firstName} ${importedStudent.lastName}`,
+  });
+  await importedRow.getByText("octobre", { exact: true }).waitFor();
+  const financeViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await importedList.evaluate(
+      (table) => table.scrollWidth <= table.parentElement.clientWidth,
+    ),
+  );
+  await page.setViewportSize(financeViewport);
+  await page
+    .getByRole("searchbox", { name: "Nom, prénom, matricule ou classe" })
+    .fill("sans résultat");
+  await page.getByText("Aucun élément à afficher.", { exact: true }).waitFor();
+  await button("Paiements récents").click();
+  await page.getByRole("link", { name: "Reçu", exact: true }).first().waitFor();
   console.log(
     "Cashier → payment → receipt PDF and historical batch preview passed",
   );

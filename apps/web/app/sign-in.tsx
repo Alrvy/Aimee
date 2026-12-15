@@ -51,6 +51,12 @@ export function SignIn({
             <strong>Aimée</strong>
           </div>
         </div>
+        <p className="signInMotto">
+          {t(
+            "L’éveil aujourd’hui, la réussite demain.",
+            "Learning today, thriving tomorrow.",
+          )}
+        </p>
         <div className="signInPanel">
           <button
             type="button"
@@ -158,12 +164,6 @@ export function SignIn({
           </div>
         </div>
       </div>
-      <p className="signInMotto">
-        {t(
-          "L’éveil aujourd’hui, la réussite demain.",
-          "Learning today, thriving tomorrow.",
-        )}
-      </p>
     </main>
   );
 }

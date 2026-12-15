@@ -105,6 +105,7 @@
 }
 [data-school-photo] .campusHeader[data-section] .campusPhoto {
   background-image: url("/aimee-campus.webp");
+  background-position: 66% 29%;
 }
 .campusHeader::before {
   content: "";
@@ -317,6 +318,27 @@
 }
 [data-theme="dark"] .signIn {
   background: var(--bg);
+}
+[data-school-photo] .signIn {
+  background:
+    linear-gradient(#1b292331, #1b292366),
+    url("/aimee-campus.webp") 64% center / cover no-repeat,
+    #253c32;
+}
+[data-school-photo] .signIn .signInFrame {
+  box-shadow: 0 18px 58px #12221d55;
+}
+[data-school-photo] .signInMotto {
+  color: #fffaf0;
+  background: #182820ed;
+  border-radius: 16px;
+  padding: 6px 16px;
+}
+@media (min-width: 1000px) {
+  [data-school-photo] .signIn {
+    align-items: flex-start;
+    padding-inline: clamp(44px, 8vw, 132px);
+  }
 }
 .signIn .signInFrame {
   width: min(480px, 100%);

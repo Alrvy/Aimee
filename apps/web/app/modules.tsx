@@ -955,25 +955,47 @@ export function Modules({ section: s }: { section: Section }) {
               </div>,
             ]),
           ),
-          teach
-            ? actBtn(
-                t("Nouvelle évaluation", "New assessment"),
-                "assessments",
-                [
-                  input("title", t("Intitulé", "Title")),
-                  assign,
-                  per,
-                  input("scale", t("Barème", "Scale"), "number", false, "20"),
-                  input(
-                    "weight",
-                    t("Coefficient", "Weight"),
-                    "number",
-                    false,
-                    "1",
-                  ),
-                ],
-              )
-            : null,
+          teach && !d.user.directionScope ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() =>
+                form({
+                  title: t("Nouvelle évaluation", "New assessment"),
+                  path: "assessments",
+                  fields: [
+                    input("title", t("Intitulé", "Title")),
+                    assign,
+                    {
+                      ...per,
+                      initial: period,
+                      options: per.options?.filter(
+                        ([id]) => !period || id === period,
+                      ),
+                    },
+                    input("scale", t("Barème", "Scale"), "number", false, "20"),
+                    input(
+                      "weight",
+                      t("Coefficient", "Weight"),
+                      "number",
+                      false,
+                      "1",
+                    ),
+                  ],
+                  onSave: (result) => {
+                    const created = result as Pick<
+                      Workspace["assessments"][number],
+                      "id"
+                    >;
+                    if (!denied(d.restrictions, role, "grade"))
+                      setGradeSheet(created.id);
+                  },
+                })
+              }
+            >
+              <Plus size={16} /> {t("Nouvelle évaluation", "New assessment")}
+            </button>
+          ) : null,
         )}
         {panel(
           t("Résultats", "Results"),

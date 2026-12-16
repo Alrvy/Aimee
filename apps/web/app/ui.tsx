@@ -71,7 +71,7 @@ export type FormSpec = {
   path: string;
   fields: Field[];
   defaults?: Record<string, unknown>;
-  onSave?: string;
+  onSave?: (result: unknown) => void;
   description?: string;
 };
 type Context = {

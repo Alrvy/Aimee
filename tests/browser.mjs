@@ -400,7 +400,10 @@ try {
   await modal.getByLabel("Période").selectOption({ index: 1 });
   await confirm();
   let row = page.getByRole("row").filter({ hasText: "Compétences du langage" });
-  await row.getByText("Saisir").click();
+  await page
+    .locator(".classEntry")
+    .getByRole("heading", { name: "Compétences du langage" })
+    .waitFor();
   await page
     .getByLabel("Appréciation · Lina Parcours", { exact: true })
     .fill("Acquis");

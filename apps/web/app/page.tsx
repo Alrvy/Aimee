@@ -261,6 +261,7 @@ function App() {
       setPasswordChanged(true);
       return;
     }
+    let result: unknown;
     if (path === "files") {
       const form = new FormData();
       for (const [k, v] of Object.entries(data as Record<string, unknown>))
@@ -271,9 +272,10 @@ function App() {
         body: form,
       });
       if (!r.ok) throw Error((await r.json()).message);
-    } else await api(path, data);
+    } else result = await api(path, data);
     await qc.invalidateQueries();
     notify(t("Modification enregistrée", "Changes saved"));
+    return result;
   }
   if (busy || (user && query.isPending))
     return (
@@ -696,7 +698,7 @@ function Editor({
 }: {
   spec: FormSpec;
   close: () => void;
-  save: (p: string, d: unknown) => Promise<void>;
+  save: (p: string, d: unknown) => Promise<unknown>;
   en: boolean;
 }) {
   const {
@@ -735,8 +737,9 @@ function Editor({
                 const route = spec.path.replace(/\{(\w+)\}/g, (_, k) =>
                   encodeURIComponent(String(data[k])),
                 );
-                await save(route, data);
+                const result = await save(route, data);
                 close();
+                spec.onSave?.(result);
               } catch (e) {
                 setErr((e as Error).message);
               }

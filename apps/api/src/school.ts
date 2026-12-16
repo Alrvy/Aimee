@@ -23,6 +23,7 @@ import {
 } from "./access";
 import { balance } from "../../../packages/utils/school";
 import { db } from "../../../packages/config/db";
+import { tuitionReport } from "./tuition";
 export async function schoolData(
   u: User,
   yearId?: string,
@@ -510,6 +511,7 @@ export async function schoolData(
     assessments,
     reports,
     invoices: invoices.map((i) => ({ ...i, balance: balance(i) })),
+    tuition: await tuitionReport(u, year.id, schedules),
     expenses,
     transfers,
     historicalBatches,

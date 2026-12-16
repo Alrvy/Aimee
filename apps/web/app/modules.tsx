@@ -32,6 +32,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "./net";
 import { ExtraPanels, type FinanceView, type SettingsView } from "./extras";
 import { ImportedPayments } from "./historical-finance";
+import { OfficialTuitionPlans, TuitionBalances } from "./tuition";
 import { SchoolSchedule } from "./school-schedule";
 import { Roll } from "./roll";
 import { GradeSheet } from "./grade-sheet";
@@ -78,7 +79,12 @@ export function Modules({ section: s }: { section: Section }) {
     [studentView, setStudentView] = useState<
       "list" | "profiles" | "enrolments"
     >("list");
-  const [financeView, setFinanceView] = useState<FinanceView>("overview");
+  const [selectedFinanceView, setFinanceView] =
+    useState<FinanceView>("overview");
+  const financeView =
+    selectedFinanceView === "tuition" && !d.tuition
+      ? "overview"
+      : selectedFinanceView;
   const [paymentView, setPaymentView] = useState<"live" | "imported" | null>(
     null,
   );
@@ -1129,6 +1135,10 @@ export function Modules({ section: s }: { section: Section }) {
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const family = s === "familyFees";
+    const tuition = d.tuition;
+    const uncertainTuition =
+      tuition?.students.filter((student) => student.balance === null).length ??
+      0;
     const hasImportedPayments = d.historicalPayments.length > 0;
     const selectedPeriod = d.year.periods.find((item) => item.id === period);
     const importedPayments = selectedPeriod
@@ -1151,6 +1161,14 @@ export function Modules({ section: s }: { section: Section }) {
     ] as const;
     const financeTabs: [FinanceView, string][] = [
       ["overview", t("Vue d’ensemble", "Overview")],
+      ...(tuition
+        ? [
+            ["tuition", t("Soldes de scolarité", "Tuition balances")] as [
+              FinanceView,
+              string,
+            ],
+          ]
+        : []),
       ["payments", t("Encaissements", "Payments")],
       ["expenses", t("Dépenses", "Expenses")],
       ["cash", t("Caisse et salaires", "Cash and salaries")],
@@ -1180,7 +1198,9 @@ export function Modules({ section: s }: { section: Section }) {
                   d.invoices.reduce((s, i) => s + i.amount - i.discount, 0),
                 ],
                 [
-                  t("Reste à payer", "Outstanding"),
+                  tuition
+                    ? t("Solde des factures", "Invoice balance")
+                    : t("Reste à payer", "Outstanding"),
                   d.invoices.reduce((s, i) => s + i.balance, 0),
                 ],
                 [
@@ -1197,6 +1217,42 @@ export function Modules({ section: s }: { section: Section }) {
                   <strong>{money(+v)}</strong>
                 </div>
               ))}
+              {!family && tuition && (
+                <div>
+                  <small>
+                    {t(
+                      "Scolarité · Reste annuel calculé",
+                      "Tuition · Calculated annual balance",
+                    )}
+                  </small>
+                  <strong>
+                    {tuition.students.some(
+                      (student) => student.balance !== null,
+                    )
+                      ? money(
+                          tuition.students.reduce(
+                            (sum, student) =>
+                              sum + Math.max(0, student.balance ?? 0),
+                            0,
+                          ),
+                        )
+                      : "—"}
+                  </strong>
+                  {uncertainTuition > 0 && (
+                    <small>
+                      {uncertainTuition}{" "}
+                      {t("dossier(s) à vérifier", "record(s) to check")}
+                    </small>
+                  )}
+                  <button
+                    className="textBtn"
+                    onClick={() => setFinanceView("tuition")}
+                  >
+                    {t("Voir le solde par élève", "View balance by student")}
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              )}
               {!family && hasImportedPayments && (
                 <div>
                   <small>
@@ -1233,6 +1289,8 @@ export function Modules({ section: s }: { section: Section }) {
               </>
             ) : null,
           )}
+        {!family && financeView === "tuition" && <TuitionBalances />}
+        {!family && financeView === "fees" && <OfficialTuitionPlans />}
         {(family || financeView === "overview") &&
           panel(
             s === "familyFees"

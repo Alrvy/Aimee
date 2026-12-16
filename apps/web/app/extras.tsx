@@ -11,7 +11,13 @@ import { api } from "./net";
 import { useSchool, Section, Choice, Field, Table } from "./ui";
 import { HistoricalFinance } from "./historical-finance";
 export type FinanceView =
-  "overview" | "payments" | "expenses" | "cash" | "fees" | "history";
+  | "overview"
+  | "tuition"
+  | "payments"
+  | "expenses"
+  | "cash"
+  | "fees"
+  | "history";
 export type SettingsView = "school" | "calendar" | "levels" | "grading";
 
 export function ExtraPanels({

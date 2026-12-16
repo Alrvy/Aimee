@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { hash } from "bcryptjs";
 import { fcfaWords } from "../apps/api/src/money-words";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { average, balance } from "../packages/utils/school";
 import type { Workspace } from "../packages/types/view";
 const base = process.env.TEST_API!;
@@ -1176,4 +1177,128 @@ test("recette sur PostgreSQL", async (t) => {
       403,
     );
   });
+  await t.test(
+    "barème 2026–2027 et solde annuel avec reprise Excel",
+    async () => {
+      const year = await db.academicYear.upsert({
+        where: { name: "2026 – 2027" },
+        create: { name: "2026 – 2027", orgId: d.org.id },
+        update: {},
+      });
+      const level = d.levels.find((item) => item.name === "Petite section")!;
+      const room = await db.classroom.create({
+        data: {
+          name: "Salle de recette du barème",
+          levelId: level.id,
+          yearId: year.id,
+        },
+      });
+      const enrollment = await db.enrollment.create({
+        data: {
+          yearId: year.id,
+          classroom: { connect: { id: room.id } },
+          student: {
+            create: {
+              firstName: "Recette",
+              lastName: "Barème",
+              matricule: "RECETTE-BAREME",
+            },
+          },
+        },
+      });
+      const migration = await readFile(
+        "prisma/migrations/202612160001_aimee_school_fees/migration.sql",
+        "utf8",
+      );
+      await db.$executeRawUnsafe(migration);
+      await db.$executeRawUnsafe(migration);
+      const batch = await db.historicalFinanceBatch.create({
+        data: {
+          yearId: year.id,
+          source: "reprise-jardin-2026-2027-scolarite",
+          fingerprint: randomUUID(),
+          workbookHash: randomUUID(),
+          approvedBy: d.user.id,
+          rows: {
+            create: [
+              {
+                enrollmentId: enrollment.id,
+                sheet: "Jardin",
+                coordinate: "D3",
+                category: "inscription",
+                amount: 20000,
+              },
+              {
+                enrollmentId: enrollment.id,
+                sheet: "Jardin",
+                coordinate: "E3",
+                category: "scolarite",
+                amount: 30000,
+              },
+              {
+                enrollmentId: enrollment.id,
+                sheet: "Cantine",
+                coordinate: "E3",
+                category: "cantine",
+                amount: 45000,
+              },
+            ],
+          },
+        },
+      });
+      const workspace = "workspace?year=" + year.id;
+      const report = async (cookie: string): Promise<Workspace["tuition"]> =>
+        (await success(cookie, workspace)).tuition;
+      const studentBalance = async () =>
+        (await report(cash))?.students.find(
+          (student) => student.matricule === "RECETTE-BAREME",
+        );
+      const plans = (await report(cash))?.plans;
+      assert.equal(plans?.length, 12);
+      assert.ok(
+        plans?.every((plan) => plan.meals.join() === "45000,45000,45000"),
+      );
+      assert.deepEqual(
+        plans?.find((plan) => plan.levelId === level.id)?.tuition,
+        [100000, 50000, 50000],
+      );
+      assert.equal((await studentBalance())?.importedPaid, 50000);
+      assert.equal((await studentBalance())?.balance, 150000);
+      assert.equal(await report(sec), null);
+      const invoice = await db.invoice.create({
+        data: {
+          enrollmentId: enrollment.id,
+          amount: 200000,
+          lines: {
+            create: {
+              title: "Scolarité",
+              category: "scolarite",
+              amount: 200000,
+              due: new Date("2026-10-01"),
+            },
+          },
+        },
+      });
+      const payment = {
+        invoiceId: invoice.id,
+        amount: 10000,
+        method: "Espèces",
+      };
+      const older = await success(cash, "payments", {
+        ...payment,
+        requestKey: randomUUID(),
+      });
+      await db.payment.update({
+        where: { id: older.id },
+        data: { createdAt: new Date(0) },
+      });
+      assert.equal((await studentBalance())?.needsReview, true);
+      assert.equal((await studentBalance())?.balance, null);
+      await success(cash, "payments/" + older.id + "/reverse", {});
+      await success(cash, "payments", { ...payment, requestKey: randomUUID() });
+      assert.equal((await studentBalance())?.balance, 140000);
+      await success(cash, "finance/historical/" + batch.id + "/reverse", {});
+      assert.equal((await studentBalance())?.balance, 190000);
+    },
+  );
 });

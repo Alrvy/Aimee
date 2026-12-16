@@ -536,6 +536,46 @@ test("recette sur PostgreSQL", async (t) => {
       assert.ok(importedPayments[0].enrollment?.student.matricule);
       assert.equal((await view(sec)).historicalPayments.length, 0);
       assert.equal((await view(parent)).historicalPayments.length, 0);
+      const pendingBatch = await db.historicalFinanceBatch.create({
+        data: {
+          yearId: d.year.id,
+          source: "lot-a-rapprocher-test",
+          fingerprint: "b".repeat(64),
+          workbookHash: "b".repeat(64),
+          approvedBy: d.user.id,
+          rows: {
+            create: {
+              sheet: "Cantine",
+              coordinate: "E14",
+              category: "a_rapprocher",
+              amount: 15000,
+              description: "Identité à rapprocher",
+            },
+          },
+        },
+      });
+      const historyWithPending = await view(cash);
+      assert.equal(historyWithPending.historicalPayments.length, 1);
+      assert.equal(historyWithPending.pendingHistoricalPayments.length, 1);
+      assert.equal(
+        historyWithPending.pendingHistoricalPayments[0].amount,
+        15000,
+      );
+      assert.equal(
+        historyWithPending.pendingHistoricalPayments[0].coordinate,
+        "E14",
+      );
+      assert.equal(
+        historyWithPending.pendingHistoricalPayments[0].enrollment,
+        null,
+      );
+      assert.equal((await view(sec)).pendingHistoricalPayments.length, 0);
+      await success(
+        cookie,
+        historical + "/" + pendingBatch.id + "/reverse",
+        {},
+      );
+      assert.equal((await view(cash)).pendingHistoricalPayments.length, 0);
       assert.equal(
         (
           await db.invoice.findUniqueOrThrow({

@@ -168,8 +168,47 @@ export function HistoricalFinance() {
     ["expense", t("Dépenses", "Expenses")],
     ["transfer", t("Versements", "Transfers")],
   ] as const;
+  const pending = d.pendingHistoricalPayments;
+  const batchCategories = d.historicalBatches.some((batch) =>
+    batch.rows.some((row) => row.category === "a_rapprocher"),
+  )
+    ? [...categories, ["a_rapprocher", t("À rapprocher", "Unmatched")] as const]
+    : categories;
   return (
     <section className="panel modulePanel">
+      {pending.length > 0 && (
+        <>
+          <div className="panelHead">
+            <h3>{t("Paiements à rapprocher", "Unmatched payments")}</h3>
+            <strong>
+              {money(pending.reduce((sum, row) => sum + row.amount, 0))}
+            </strong>
+          </div>
+          <Table
+            pageSize={7}
+            headers={[
+              t("Cellule Excel", "Excel cell"),
+              t("Nom dans le classeur", "Name in workbook"),
+              t("Période", "Period"),
+              t("Montant", "Amount"),
+            ]}
+            rows={[...pending]
+              .sort(
+                (a, b) =>
+                  a.sheet.localeCompare(b.sheet) ||
+                  a.coordinate.localeCompare(b.coordinate, undefined, {
+                    numeric: true,
+                  }),
+              )
+              .map((row) => [
+                `${row.sheet} · ${row.coordinate}`,
+                row.description ?? "—",
+                row.period ?? "—",
+                money(row.amount),
+              ])}
+          />
+        </>
+      )}
       <div className="panelHead">
         <h3>{t("Reprise de l’historique Excel", "Import Excel history")}</h3>
       </div>
@@ -269,17 +308,19 @@ export function HistoricalFinance() {
         pageSize={6}
         headers={[
           t("Source", "Source"),
-          ...categories.map(([, value]) => value),
+          ...batchCategories.map(([, value]) => value),
           t("État", "Status"),
         ]}
         rows={d.historicalBatches.map((batch) => [
           batch.source,
-          ...categories.map(([key]) =>
+          ...batchCategories.map(([key]) =>
             money(
               batch.rows
                 .filter((row) =>
                   key === "payment"
-                    ? !["expense", "transfer"].includes(row.category)
+                    ? !["expense", "transfer", "a_rapprocher"].includes(
+                        row.category,
+                      )
                     : row.category === key,
                 )
                 .reduce((total, row) => total + row.amount, 0),

@@ -319,7 +319,7 @@ export async function schoolData(
         orderBy: { date: "desc" },
       })
     : [];
-  const [historicalBatches, historicalPayments] = await Promise.all([
+  const [historicalBatches, historicalEntries] = await Promise.all([
     !cycles && finance.includes(u.role)
       ? db.historicalFinanceBatch.findMany({
           where: { yearId: year.id },
@@ -337,13 +337,24 @@ export async function schoolData(
       ? db.historicalFinanceEntry.findMany({
           where: {
             batch: { yearId: year.id, reversedAt: null },
-            category: { in: ["inscription", "scolarite", "cantine", "livres"] },
+            category: {
+              in: [
+                "inscription",
+                "scolarite",
+                "cantine",
+                "livres",
+                "a_rapprocher",
+              ],
+            },
           },
           select: {
             amount: true,
             category: true,
             date: true,
             period: true,
+            sheet: true,
+            coordinate: true,
+            description: true,
             enrollment: {
               select: {
                 student: {
@@ -502,7 +513,12 @@ export async function schoolData(
     expenses,
     transfers,
     historicalBatches,
-    historicalPayments,
+    historicalPayments: historicalEntries.filter(
+      (entry) => entry.category !== "a_rapprocher",
+    ),
+    pendingHistoricalPayments: historicalEntries.filter(
+      (entry) => entry.category === "a_rapprocher",
+    ),
     dailyCare,
     services,
     lessons,

@@ -69,14 +69,13 @@ export function ExtraPanels({
           ? d.expenses.map((e) => ({ id: e.id, name: e.title }))
           : [];
   const showUpload =
-    !d.user.directionScope &&
-    (kind === "course"
+    kind === "course"
       ? ["admin", "director", "teacher"].includes(role)
       : kind === "expense"
-        ? ["admin", "accountant"].includes(role)
+        ? ["admin", "director", "accountant"].includes(role)
         : kind === "photo"
           ? office
-          : role === "admin");
+          : ["admin", "director"].includes(role);
   const material = d.files.filter((f) => f.kind === kind);
   const sel = (name: string, label: string, opts: Choice[]): Field => ({
     name,
@@ -88,16 +87,15 @@ export function ExtraPanels({
     path: string,
     fields: Field[],
     defaults?: Record<string, unknown>,
-  ) =>
-    d.user.directionScope ? null : (
-      <button
-        className="softBtn"
-        onClick={() => form({ title, path, fields, defaults })}
-      >
-        <Plus size={14} />
-        {title}
-      </button>
-    );
+  ) => (
+    <button
+      className="softBtn"
+      onClick={() => form({ title, path, fields, defaults })}
+    >
+      <Plus size={14} />
+      {title}
+    </button>
+  );
   const reportKind = (
     {
       classes: "class",
@@ -109,7 +107,9 @@ export function ExtraPanels({
     <>
       {section === "finance" &&
         financeView === "history" &&
-        ["admin", "accountant"].includes(role) && <HistoricalFinance />}
+        ["admin", "director", "accountant"].includes(role) && (
+          <HistoricalFinance />
+        )}
       {(section === "attendance" ||
         (section === "familyFees" &&
           role === "parent" &&
@@ -122,7 +122,7 @@ export function ExtraPanels({
                 "Daily care · Early years",
               )}
             </h3>
-            {["admin", "teacher"].includes(role) &&
+            {["admin", "director", "teacher"].includes(role) &&
               d.enrollments.some(
                 (e) =>
                   e.active &&
@@ -392,7 +392,7 @@ export function ExtraPanels({
         <section className="panel modulePanel">
           <div className="panelHead">
             <h3>{t("Échéancier des frais", "Fee instalments")}</h3>
-            {["admin", "accountant"].includes(role) &&
+            {["admin", "director", "accountant"].includes(role) &&
               button(
                 t("Configurer des frais", "Configure fees"),
                 "finance/schedules",

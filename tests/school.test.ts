@@ -229,12 +229,8 @@ test("recette sur PostgreSQL", async (t) => {
       assert.equal((await success(parent2, privateSearch)).total, 0);
     },
   );
-  await t.test("périmètres des directions et dossier PDF", async () => {
-    const primary = d.classes.find((item) => item.level.cycle === "Primaire")!;
-    for (const [directionScope, expected] of [
-      ["maternelle", ["Maternelle"]],
-      ["primaire-college", ["Primaire", "Collège"]],
-    ] as const) {
+  await t.test("droits de la direction et dossier PDF", async () => {
+    for (const directionScope of ["maternelle", "primaire-college"]) {
       const email = directionScope + "@recette.example";
       const password = randomUUID();
       await db.user.create({
@@ -252,32 +248,30 @@ test("recette sur PostgreSQL", async (t) => {
       assert.equal(session.status, 201);
       const cookie = session.headers.get("set-cookie")!.split(";")[0];
       const portal = await view(cookie);
-      assert.ok(portal.classes.length > 0);
+      assert.ok(portal.classes.some((item) => item.level.cycle === "Primaire"));
       assert.ok(
-        portal.classes.every((item) =>
-          expected.some((cycle) => cycle === item.level.cycle),
-        ),
+        portal.classes.some((item) => item.level.cycle === "Maternelle"),
       );
-      assert.equal(portal.expenses.length, 0);
-      assert.equal(portal.staff.length, 0);
-      if (directionScope === "maternelle") {
-        assert.deepEqual(
-          (await success(cookie, "students?class=" + primary.id)).items,
-          [],
-        );
-        assert.equal(
-          (await call(cookie, "documents/dossier/" + created.id)).status,
-          200,
-        );
-      } else {
-        assert.equal(
-          (await call(cookie, "documents/dossier/" + created.id)).status,
-          403,
-        );
-      }
+      assert.equal(portal.users.length, 0);
+      assert.equal(portal.audit.length, 0);
+      assert.equal((await call(cookie, "audit")).status, 403);
+      assert.equal((await call(cookie, "users", {})).status, 403);
       assert.equal(
-        (await call(cookie, "enrollments", { classId: c.id })).status,
+        (await call(cookie, "users/" + portal.user.id + "/toggle", {})).status,
         403,
+      );
+      await success(cookie, "settings/school-card", { mode: "individual" });
+      await success(cookie, "settings/school-card", { mode: "disabled" });
+      const payment = await success(cookie, "payments", {
+        invoiceId: portal.invoices.find((invoice) => invoice.balance > 0)!.id,
+        amount: 1,
+        method: "Wave",
+        requestKey: randomUUID(),
+      });
+      await success(cookie, "payments/" + payment.id + "/reverse", {});
+      assert.equal(
+        (await call(cookie, "documents/dossier/" + created.id)).status,
+        200,
       );
     }
     await success(sec, "enrollments/" + created.id + "/guardians", {
@@ -1198,8 +1192,8 @@ test("recette sur PostgreSQL", async (t) => {
       const restored = (await view(admin)).org;
       for (const key of ["name", "address", "phone"] as const)
         assert.equal(restored[key], defaults[key]);
-      assert.equal((await call(dir, "settings/restore-logo", {})).status, 403);
-      await success(admin, "settings/restore-logo", {});
+      assert.equal((await call(sec, "settings/restore-logo", {})).status, 403);
+      await success(dir, "settings/restore-logo", {});
       assert.equal((await view(admin)).org.useOriginalLogo, true);
     },
   );

@@ -198,7 +198,7 @@ export class ExtraController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z
       .object({
         levelId: str,
@@ -239,7 +239,7 @@ export class ExtraController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z
       .object({
         staffId: str,
@@ -376,7 +376,7 @@ export class ExtraController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     const v = z
       .object({
         id: str.optional(),
@@ -410,7 +410,7 @@ export class ExtraController {
       })
       .parse(body);
     if (v.kind === "logo") {
-      allow(u, "admin");
+      allow(u, "admin", "director");
       if (v.ownerId !== u.orgId) throw new ForbiddenException();
     }
     if (v.kind === "course") {
@@ -422,7 +422,7 @@ export class ExtraController {
       await enrollAccess(u, v.ownerId);
     }
     if (v.kind === "expense") {
-      allow(u, "admin", "accountant");
+      allow(u, "admin", "director", "accountant");
       await expenseAccess(u, v.ownerId);
     }
     const b = file?.buffer;
@@ -472,7 +472,7 @@ export class ExtraController {
     if (f.kind === "logo" && f.ownerId !== u.orgId)
       throw new ForbiddenException();
     if (f.kind === "expense") {
-      allow(u, "admin", "accountant", ...(u.demo ? ["director"] : []));
+      allow(u, "admin", "accountant", "director");
       await expenseAccess(u, f.ownerId);
     }
     if (f.kind === "course") {

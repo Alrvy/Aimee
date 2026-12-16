@@ -14,7 +14,6 @@ import {
   actor,
   allow,
   scope,
-  directorCycles,
   family,
   finance,
   management,
@@ -67,8 +66,7 @@ export async function schoolData(
     },
     orderBy: { createdAt: "desc" },
   });
-  const cycles = directorCycles(u);
-  const restricted = Boolean(cycles) || family(u) || u.role === "teacher";
+  const restricted = family(u) || u.role === "teacher";
   const classIds = [
     ...new Set(
       enr.filter((e) => e.active && !e.student.archived).map((e) => e.classId),
@@ -77,7 +75,6 @@ export async function schoolData(
   const classes = await db.classroom.findMany({
     where: {
       yearId: year.id,
-      ...(cycles ? { level: { cycle: { in: cycles } } } : {}),
       ...(u.role === "teacher"
         ? { assignments: { some: { teacherId: u.id } } }
         : family(u)
@@ -182,7 +179,7 @@ export async function schoolData(
           },
         })
       : [],
-    !cycles && finance.includes(u.role)
+    finance.includes(u.role)
       ? db.expense.findMany({
           where: {
             yearId: year.id,
@@ -237,7 +234,7 @@ export async function schoolData(
       },
       orderBy: { createdAt: "desc" },
     }),
-    !cycles && management.includes(u.role)
+    management.includes(u.role)
       ? db.user.findMany({
           where: {
             orgId: u.orgId,
@@ -286,7 +283,7 @@ export async function schoolData(
           orderBy: { createdAt: "desc" },
         })
       : [],
-    !cycles && management.includes(u.role)
+    management.includes(u.role)
       ? db.user.findMany({
           where: { orgId: u.orgId, role: "parent", active: true },
           select: { id: true, name: true },
@@ -294,7 +291,6 @@ export async function schoolData(
       : [],
     finance.includes(u.role) || management.includes(u.role)
       ? db.gradeLevel.findMany({
-          where: cycles ? { cycle: { in: cycles } } : {},
           orderBy: { createdAt: "asc" },
         })
       : [],
@@ -324,7 +320,7 @@ export async function schoolData(
       })
     : [];
   const [historicalBatches, historicalEntries] = await Promise.all([
-    !cycles && finance.includes(u.role)
+    finance.includes(u.role)
       ? db.historicalFinanceBatch.findMany({
           where: { yearId: year.id },
           select: {
@@ -337,7 +333,7 @@ export async function schoolData(
           orderBy: { createdAt: "desc" },
         })
       : [],
-    ["admin", "accountant"].includes(u.role)
+    finance.includes(u.role)
       ? db.historicalFinanceEntry.findMany({
           where: {
             batch: { yearId: year.id, reversedAt: null },
@@ -379,21 +375,19 @@ export async function schoolData(
         orderBy: { createdAt: "desc" },
       })
     : [];
-  const transfers =
-    !cycles && finance.includes(u.role)
-      ? await db.cashTransfer.findMany({
-          where: {
-            yearId: year.id,
-            ...(period ? { date: { gte: period.start, lte: period.end } } : {}),
-          },
-          orderBy: { date: "desc" },
-        })
-      : [];
+  const transfers = finance.includes(u.role)
+    ? await db.cashTransfer.findMany({
+        where: {
+          yearId: year.id,
+          ...(period ? { date: { gte: period.start, lte: period.end } } : {}),
+        },
+        orderBy: { date: "desc" },
+      })
+    : [];
   const schedules = finance.includes(u.role)
     ? await db.feeSchedule.findMany({
         where: {
           yearId: year.id,
-          ...(cycles ? { level: { cycle: { in: cycles } } } : {}),
         },
         orderBy: { due: "asc" },
       })
@@ -407,17 +401,16 @@ export async function schoolData(
         },
       })
     : [];
-  const payrollStaff =
-    !cycles && finance.includes(u.role)
-      ? await db.user.findMany({
-          where: {
-            orgId: u.orgId,
-            role: { notIn: ["student", "parent"] },
-            active: true,
-          },
-          select: { id: true, name: true },
-        })
-      : [];
+  const payrollStaff = finance.includes(u.role)
+    ? await db.user.findMany({
+        where: {
+          orgId: u.orgId,
+          role: { notIn: ["student", "parent"] },
+          active: true,
+        },
+        select: { id: true, name: true },
+      })
+    : [];
   const fileFilter = [
     ...(academic ? [{ kind: "course", ownerId: { in: aIds } }] : []),
     ...(management.includes(u.role) || family(u)
@@ -433,17 +426,16 @@ export async function schoolData(
     select: { id: true, kind: true, ownerId: true, title: true, mime: true },
     orderBy: { createdAt: "desc" },
   });
-  const profiles =
-    !cycles && management.includes(u.role)
-      ? await db.staffProfile.findMany({
-          where: { user: { orgId: u.orgId, deletedAt: null } },
-          select: {
-            userId: true,
-            availability: true,
-            contract: u.role !== "secretary",
-          },
-        })
-      : [];
+  const profiles = management.includes(u.role)
+    ? await db.staffProfile.findMany({
+        where: { user: { orgId: u.orgId, deletedAt: null } },
+        select: {
+          userId: true,
+          availability: true,
+          contract: u.role !== "secretary",
+        },
+      })
+    : [];
   const records = management.includes(u.role)
     ? (
         await db.student.findMany({

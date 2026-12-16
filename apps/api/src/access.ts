@@ -33,13 +33,6 @@ export async function authenticatedSession(req: Request) {
     throw new UnauthorizedException("Session expirée");
   if (!can("dashboard", s.user.role))
     throw new ForbiddenException("Accès refusé");
-  if (s.user.role === "director" && !s.user.demo) {
-    const route = req.path.replace(/^.*?api\/v1\//i, "");
-    const readable =
-      /^(?:workspace|students|print\/(?:class|attendance|timetable)|documents\/(?:report|certificate|card|dossier|receipt|export)\/[^/]+|files\/[^/]+)$/;
-    if (!s.user.directionScope || req.method !== "GET" || !readable.test(route))
-      throw new ForbiddenException("Opération hors du périmètre de direction");
-  }
   const action = capability(
     req.method,
     req.path.replace(/^.*?api\/v1\//i, ""),
@@ -70,16 +63,8 @@ export const finance = ["admin", "director", "accountant"];
 export function family(u: User) {
   return ["student", "parent"].includes(u.role);
 }
-export function directorCycles(u: User) {
-  if (u.role !== "director" || u.demo) return undefined;
-  if (u.directionScope === "maternelle") return ["Maternelle"];
-  if (u.directionScope === "primaire-college") return ["Primaire", "Collège"];
-  return [];
-}
 export function scope(u: User): Prisma.EnrollmentWhereInput {
   const classroom: Prisma.ClassroomWhereInput = { year: { orgId: u.orgId } };
-  const cycles = directorCycles(u);
-  if (cycles) classroom.level = { cycle: { in: cycles } };
   if (u.role === "teacher")
     classroom.assignments = { some: { teacherId: u.id } };
   if (u.role === "student") return { classroom, student: { userId: u.id } };

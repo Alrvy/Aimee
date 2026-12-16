@@ -97,7 +97,7 @@ export function Modules({ section: s }: { section: Section }) {
     dir = admin || role === "director",
     office = dir || role === "secretary",
     teach = dir || role === "teacher",
-    cash = admin || role === "accountant";
+    cash = dir || role === "accountant";
   const opts = (a: { id: string; name: string }[]): Choice[] =>
     a.map((x) => [x.id, x.name]);
   const students = d.enrollments.map((e) => ({
@@ -146,15 +146,14 @@ export function Modules({ section: s }: { section: Section }) {
     fields: Field[],
     defaults: Record<string, unknown> = {},
     compact = false,
-  ) =>
-    d.user.directionScope ? null : (
-      <button
-        className={compact ? "textBtn" : "primary"}
-        onClick={() => form({ title, path, fields, defaults })}
-      >
-        {!compact && <Plus size={16} />} {title}
-      </button>
-    );
+  ) => (
+    <button
+      className={compact ? "textBtn" : "primary"}
+      onClick={() => form({ title, path, fields, defaults })}
+    >
+      {!compact && <Plus size={16} />} {title}
+    </button>
+  );
   const pdf = (kind: string, id: string, label: string) => (
     <a className="textBtn" href={"/api/v1/documents/" + kind + "/" + id}>
       <Download size={14} />
@@ -309,10 +308,7 @@ export function Modules({ section: s }: { section: Section }) {
         : []),
     ] as const;
     const records = pageData.data?.items ?? [];
-    const canManage =
-      office &&
-      !d.user.directionScope &&
-      !denied(d.restrictions, role, "enrol");
+    const canManage = office && !denied(d.restrictions, role, "enrol");
 
     const pictures = new Map(
       d.files
@@ -864,15 +860,6 @@ export function Modules({ section: s }: { section: Section }) {
               t("Rôle", "Role"),
               Object.entries(roleNames).map(([k, v]) => [k, v[en ? 1 : 0]]),
             ),
-            sel(
-              "directionScope",
-              t("Périmètre de direction", "Director scope"),
-              [
-                ["maternelle", "Maternelle"],
-                ["primaire-college", "Primaire et collège"],
-              ],
-              true,
-            ),
             input(
               "password",
               t(
@@ -921,7 +908,6 @@ export function Modules({ section: s }: { section: Section }) {
               <Pill key="state">{status[a.status]}</Pill>,
               <div className="actions" key="acts">
                 {teach &&
-                  !d.user.directionScope &&
                   !denied(d.restrictions, role, "grade") &&
                   a.status === "draft" && (
                     <button
@@ -955,7 +941,7 @@ export function Modules({ section: s }: { section: Section }) {
               </div>,
             ]),
           ),
-          teach && !d.user.directionScope ? (
+          teach ? (
             <button
               type="button"
               className="primary"
@@ -1021,7 +1007,6 @@ export function Modules({ section: s }: { section: Section }) {
   if (s === "attendance") {
     const canManageAttendance =
       (teach || role === "supervisor") &&
-      !d.user.directionScope &&
       !denied(d.restrictions, role, "attendance");
     return (
       <>
@@ -1107,7 +1092,7 @@ export function Modules({ section: s }: { section: Section }) {
       <SchoolSchedule
         days={days}
         plan={
-          dir && !d.user.directionScope
+          dir
             ? (classId) => {
                 const teachers: Choice[] = d.assignments
                   .filter((assignment) => assignment.classId === classId)
@@ -1216,6 +1201,63 @@ export function Modules({ section: s }: { section: Section }) {
         t("Paiements repris d’Excel", "Payments imported from Excel"),
       ],
     ] as const;
+    const canRecordPayment = cash && !denied(d.restrictions, role, "payment");
+    const paymentFields: Field[] = [
+      {
+        ...input("amount", t("Montant XOF", "Amount XOF"), "number"),
+        min: 1,
+      },
+      {
+        ...sel("advance", t("Excédent", "Excess payment"), [
+          ["false", t("Refuser", "Reject")],
+          ["true", t("Accepter comme avance", "Keep as credit")],
+        ]),
+        initial: "false",
+      },
+      {
+        ...input("payer", t("Payeur", "Payer")),
+        optional: true,
+      },
+      sel(
+        "method",
+        t("Mode de paiement", "Payment method"),
+        [
+          "Espèces",
+          "Orange Money",
+          "Wave",
+          "Moov Money",
+          "Virement",
+          "Autre",
+        ].map((x) => [x, x]),
+      ),
+    ];
+    const payable = d.invoices.filter(
+      (invoice) => invoice.balance > 0 || invoice.lines.length > 0,
+    );
+    const newPayment =
+      canRecordPayment &&
+      (payable.length > 0 ? (
+        actBtn(
+          t("Nouvel encaissement", "New payment"),
+          "payments",
+          [
+            sel(
+              "invoiceId",
+              t("Élève", "Student"),
+              payable.map((invoice) => [invoice.id, who(invoice.enrollmentId)]),
+            ),
+            ...paymentFields,
+          ],
+          { requestKey: crypto.randomUUID() },
+        )
+      ) : (
+        <small>
+          {t(
+            "Aucune facture disponible pour un nouvel encaissement.",
+            "No invoice is available for a new payment.",
+          )}
+        </small>
+      ));
     const financeTabs: [FinanceView, string][] = [
       ["overview", t("Vue d’ensemble", "Overview")],
       ...(tuition
@@ -1240,7 +1282,12 @@ export function Modules({ section: s }: { section: Section }) {
             views={financeTabs}
             active={financeView}
             select={setFinanceView}
-            actions={<ExtraPanels section="finance" financeView="overview" />}
+            actions={
+              <>
+                {financeView === "payments" && newPayment}
+                <ExtraPanels section="finance" financeView="overview" />
+              </>
+            }
           />
         )}
         {(family || financeView === "overview") &&
@@ -1358,7 +1405,7 @@ export function Modules({ section: s }: { section: Section }) {
                 t("Élève", "Student"),
                 t("Facturé", "Billed"),
                 t("Solde dû", "Balance due"),
-                ...(cash ? ["Action"] : []),
+                ...(canRecordPayment ? ["Action"] : []),
               ],
               d.invoices.map((i) => [
                 who(i.enrollmentId),
@@ -1366,55 +1413,13 @@ export function Modules({ section: s }: { section: Section }) {
                 i.balance < 0
                   ? t("Avance", "Credit") + " · " + money(-i.balance)
                   : money(i.balance),
-                ...(cash
+                ...(canRecordPayment
                   ? [
                       i.balance > 0 || i.lines.length > 0
                         ? actBtn(
                             t("Encaisser", "Record payment"),
                             "payments",
-                            [
-                              {
-                                ...input(
-                                  "amount",
-                                  t("Montant XOF", "Amount XOF"),
-                                  "number",
-                                ),
-                                min: 1,
-                              },
-                              {
-                                ...sel(
-                                  "advance",
-                                  t("Excédent", "Excess payment"),
-                                  [
-                                    ["false", t("Refuser", "Reject")],
-                                    [
-                                      "true",
-                                      t(
-                                        "Accepter comme avance",
-                                        "Keep as credit",
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                initial: "false",
-                              },
-                              {
-                                ...input("payer", t("Payeur", "Payer")),
-                                optional: true,
-                              },
-                              sel(
-                                "method",
-                                t("Mode de paiement", "Payment method"),
-                                [
-                                  "Espèces",
-                                  "Orange Money",
-                                  "Wave",
-                                  "Moov Money",
-                                  "Virement",
-                                  "Autre",
-                                ].map((x) => [x, x]),
-                              ),
-                            ],
+                            paymentFields,
                             {
                               invoiceId: i.id,
                               requestKey: crypto.randomUUID(),
@@ -1460,7 +1465,7 @@ export function Modules({ section: s }: { section: Section }) {
                 p.method,
                 <div key="acts" className="actions">
                   {pdf("receipt", p.id, t("Reçu", "Receipt"))}
-                  {cash &&
+                  {canRecordPayment &&
                     p.amount > 0 &&
                     !payments.some((r) => r.reversalOf === p.id) &&
                     actBtn(
@@ -1665,57 +1670,56 @@ export function Modules({ section: s }: { section: Section }) {
                   ? [
                       <div key="dossier" className="actions">
                         {pdf("dossier", s.id, "PDF")}
-                        {!d.user.directionScope &&
-                          actBtn(
-                            t("Ajouter un responsable", "Add guardian"),
-                            "enrollments/" + s.id + "/guardians",
-                            [
-                              input(
-                                "relationship",
-                                t("Lien avec l’élève", "Relationship"),
-                              ),
-                              input("firstName", t("Prénom", "First name")),
-                              input("lastName", t("Nom", "Last name")),
-                              input(
-                                "address",
-                                t("Adresse", "Address"),
-                                "text",
-                                true,
-                              ),
-                              input(
-                                "postalCode",
-                                t("Code postal", "Postal code"),
-                                "text",
-                                true,
-                              ),
-                              input(
-                                "municipality",
-                                t("Commune", "Municipality"),
-                                "text",
-                                true,
-                              ),
-                              input(
-                                "homePhone",
-                                t("Domicile", "Home phone"),
-                                "tel",
-                                true,
-                              ),
-                              input(
-                                "mobilePhone",
-                                t("Portable", "Mobile phone"),
-                                "tel",
-                                true,
-                              ),
-                              input(
-                                "workPhone",
-                                t("Travail", "Work phone"),
-                                "tel",
-                                true,
-                              ),
-                            ],
-                            {},
-                            true,
-                          )}
+                        {actBtn(
+                          t("Ajouter un responsable", "Add guardian"),
+                          "enrollments/" + s.id + "/guardians",
+                          [
+                            input(
+                              "relationship",
+                              t("Lien avec l’élève", "Relationship"),
+                            ),
+                            input("firstName", t("Prénom", "First name")),
+                            input("lastName", t("Nom", "Last name")),
+                            input(
+                              "address",
+                              t("Adresse", "Address"),
+                              "text",
+                              true,
+                            ),
+                            input(
+                              "postalCode",
+                              t("Code postal", "Postal code"),
+                              "text",
+                              true,
+                            ),
+                            input(
+                              "municipality",
+                              t("Commune", "Municipality"),
+                              "text",
+                              true,
+                            ),
+                            input(
+                              "homePhone",
+                              t("Domicile", "Home phone"),
+                              "tel",
+                              true,
+                            ),
+                            input(
+                              "mobilePhone",
+                              t("Portable", "Mobile phone"),
+                              "tel",
+                              true,
+                            ),
+                            input(
+                              "workPhone",
+                              t("Travail", "Work phone"),
+                              "tel",
+                              true,
+                            ),
+                          ],
+                          {},
+                          true,
+                        )}
                       </div>,
                     ]
                   : []),

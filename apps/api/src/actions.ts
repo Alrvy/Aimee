@@ -649,7 +649,7 @@ export class ActionsController {
   }
   @Post("payments") async pay(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z
       .object({
         invoiceId: id,
@@ -736,7 +736,7 @@ export class ActionsController {
     @Param("id") id: string,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     return atomic(async (t) => {
       const old = await t.payment.findUniqueOrThrow({
         where: { id, invoice: { enrollment: scope(u) } },
@@ -768,7 +768,7 @@ export class ActionsController {
   }
   @Post("expenses") async expense(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const fields = z.object({ yearId: id, title: str, category: str });
     const v = fields
       .extend({
@@ -802,7 +802,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "teacher");
+    allow(u, "admin", "director", "teacher");
     const v = z
       .object({
         enrollmentId: id,
@@ -848,7 +848,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z.object({ enrollmentId: id, scheduleId: id }).parse(body);
     return atomic(async (t) => {
       const enrollment = await t.enrollment.findFirstOrThrow({
@@ -904,7 +904,7 @@ export class ActionsController {
     @Param("id") id: string,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     return atomic(async (t) => {
       const entry = await t.serviceAssignment.findFirstOrThrow({
         where: { id, enrollment: { classroom: { year: { orgId: u.orgId } } } },
@@ -923,7 +923,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z
       .object({
         yearId: id,
@@ -949,7 +949,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "secretary");
+    allow(u, "admin", "director", "secretary");
     const v = z
       .object({
         relationship: str,
@@ -1117,8 +1117,6 @@ export class ActionsController {
         studentId: id.optional(),
       })
       .parse(body);
-    if ((v.role === "director") !== Boolean(v.directionScope))
-      invalid("Choisissez un périmètre uniquement pour un compte de direction");
     return atomic(async (t) => {
       const account = await t.user.create({
         data: {
@@ -1209,7 +1207,7 @@ export class ActionsController {
   }
   @Post("settings") async settings(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     return db.organization.update({
       where: { id: u.orgId },
       data: z.object({ name: str, address: str, phone: str }).parse(body),
@@ -1220,7 +1218,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     const v = z
       .object({ mode: z.enum(["disabled", "individual"]) })
       .parse(body);
@@ -1242,7 +1240,7 @@ export class ActionsController {
   }
   @Post("settings/restore-school") async restoreSchool(@Req() req: Request) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     return atomic(async (t) => {
       await t.organization.update({
         where: { id: u.orgId },
@@ -1253,7 +1251,7 @@ export class ActionsController {
   }
   @Post("settings/restore-logo") async restoreLogo(@Req() req: Request) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     return atomic(async (t) => {
       await t.organization.update({
         where: { id: u.orgId },
@@ -1364,7 +1362,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const v = z
       .object({
         levelId: id,
@@ -1381,7 +1379,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     const v = z.object({ name: str }).parse(body);
     return atomic(async (t) => {
       await t.academicYear.updateMany({
@@ -1398,7 +1396,7 @@ export class ActionsController {
     @Body() body: unknown,
   ) {
     const u = await actor(req);
-    allow(u, "admin");
+    allow(u, "admin", "director");
     const v = z
       .object({ name: str, yearId: id, start: date, end: date })
       .parse(body);

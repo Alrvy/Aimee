@@ -52,7 +52,7 @@ const batchSchema = z.object({
 export class HistoricalController {
   @Post() async load(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     const command = z
       .object({
         payload: z.string().max(90000),
@@ -177,7 +177,7 @@ export class HistoricalController {
     @Param("id") id: string,
   ) {
     const u = await actor(req);
-    allow(u, "admin", "accountant");
+    allow(u, "admin", "director", "accountant");
     return atomic(async (t) => {
       const batch = await t.historicalFinanceBatch.findFirstOrThrow({
         where: { id, year: { orgId: u.orgId } },

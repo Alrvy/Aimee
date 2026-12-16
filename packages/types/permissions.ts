@@ -4,7 +4,7 @@ export const capabilities = {
   attendance: ["admin", "director", "supervisor", "teacher"],
   grade: ["admin", "director", "teacher"],
   publish: ["admin", "director"],
-  payment: ["admin", "accountant"],
+  payment: ["admin", "director", "accountant"],
   announce: ["admin", "director", "secretary"],
   upload: ["admin", "director", "secretary", "teacher", "accountant"],
 } as const;
@@ -74,7 +74,7 @@ export const sectionRoles = {
   news: schoolRoles,
   messages: [...managementRoles, "parent"],
   accounts: ["admin"],
-  settings: ["admin"],
+  settings: ["admin", "director"],
   audit: ["admin"],
 } satisfies Record<string, readonly string[]>;
 

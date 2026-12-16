@@ -492,8 +492,10 @@ try {
   console.log("Secretary → teacher → director → parent PDF passed");
   await switchRole("Comptabilité");
   await nav("Finances");
-  await button("Encaisser").first().click();
+  await button("Encaissements").click();
+  await button("Nouvel encaissement").click();
   modal = page.getByRole("dialog");
+  await modal.getByLabel("Élève", { exact: true }).selectOption({ index: 1 });
   await modal.getByLabel("Montant XOF").fill("100");
   await modal.getByLabel("Mode de paiement").selectOption("Wave");
   await confirm();

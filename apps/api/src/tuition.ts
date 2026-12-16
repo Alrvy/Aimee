@@ -1,6 +1,6 @@
 import type { FeeSchedule, User } from "@prisma/client";
 import { db } from "../../../packages/config/db";
-import { directorCycles, finance } from "./access";
+import { finance } from "./access";
 
 const schoolCategories = ["inscription", "scolarite"];
 const sources = [
@@ -30,10 +30,8 @@ export async function tuitionReport(
   }
   if (!activatedAt) return null;
 
-  const cycles = directorCycles(user);
   const classroom = {
     year: { orgId: user.orgId },
-    ...(cycles ? { level: { cycle: { in: cycles } } } : {}),
   };
   const enrolled = await db.enrollment.findMany({
     where: {

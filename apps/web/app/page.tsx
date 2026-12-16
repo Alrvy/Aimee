@@ -606,8 +606,7 @@ function App() {
                     </label>
                   )}
                   {section === "dashboard" &&
-                    ["admin", "director", "secretary"].includes(user.role) &&
-                    !d.user.directionScope && (
+                    ["admin", "director", "secretary"].includes(user.role) && (
                       <button className="primary" onClick={enroll}>
                         <Plus size={16} />
                         {t("Inscrire un élève", "Enrol student")}

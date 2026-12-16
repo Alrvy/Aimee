@@ -385,6 +385,7 @@ function App() {
           name: "birthDate",
           label: t("Date de naissance", "Date of birth"),
           type: "date",
+          optional: true,
         },
         {
           name: "classId",

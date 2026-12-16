@@ -245,7 +245,7 @@ export function Modules({ section: s }: { section: Section }) {
     [
       input("firstName", t("Prénom", "First name")),
       input("lastName", t("Nom", "Last name")),
-      input("birthDate", t("Date de naissance", "Date of birth"), "date"),
+      input("birthDate", t("Date de naissance", "Date of birth"), "date", true),
       cls,
       sel(
         "sex",

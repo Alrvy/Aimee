@@ -235,19 +235,31 @@ export class ActionsController {
     return atomic(async (t) => {
       const student = await t.student.findUniqueOrThrow({
         where: { id, enrollments: { some: scope(u) } },
-        select: { id: true, birthDate: true },
+        select: { firstName: true, lastName: true, birthDate: true },
       });
+      const previousBirthDate = student.birthDate?.toISOString().slice(0, 10);
       const birthDate =
-        v.birthDate === undefined
-          ? student.birthDate?.toISOString().slice(0, 10)
-          : v.birthDate;
+        v.birthDate === undefined ? previousBirthDate : v.birthDate;
+      const nameChanged =
+        student.firstName.toLowerCase() !== v.firstName.toLowerCase() ||
+        student.lastName.toLowerCase() !== v.lastName.toLowerCase();
+      let identity: Prisma.StudentWhereInput | undefined;
+      if (nameChanged) {
+        identity = studentIdentity(u, v.firstName, v.lastName, birthDate);
+      } else if (birthDate && birthDate !== previousBirthDate) {
+        identity = {
+          ...studentIdentity(u, v.firstName, v.lastName),
+          birthDate: new Date(birthDate),
+        };
+      }
       if (
-        await t.student.count({
+        identity &&
+        (await t.student.count({
           where: {
             id: { not: id },
-            ...studentIdentity(u, v.firstName, v.lastName, birthDate),
+            ...identity,
           },
-        })
+        }))
       )
         invalid("Un autre dossier porte cette identité");
       await t.student.update({

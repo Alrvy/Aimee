@@ -169,6 +169,35 @@ test("recette sur PostgreSQL", async (t) => {
     },
   );
   await t.test(
+    "correction de deux homonymes déjà inscrits dans des classes différentes",
+    async () => {
+      const names = { firstName: "Fictive", lastName: "Recette" };
+      const otherClass = d.classes.find((classroom) => classroom.id !== c.id)!;
+      const homonym = await db.student.create({
+        data: {
+          ...names,
+          matricule: "RECETTE-" + randomUUID(),
+          enrollments: {
+            create: { classId: otherClass.id, yearId: d.year.id },
+          },
+        },
+      });
+      try {
+        const edit = "students/" + homonym.id + "/edit";
+        await success(sec, edit, { ...names, sex: "F" });
+        await success(sec, edit, { ...names, birthDate: "2021-02-02" });
+        assert.equal(
+          (await call(sec, edit, { ...names, birthDate: "2021-02-01" })).status,
+          400,
+        );
+        await success(sec, edit, { ...names, birthDate: null });
+      } finally {
+        await db.enrollment.deleteMany({ where: { studentId: homonym.id } });
+        await db.student.delete({ where: { id: homonym.id } });
+      }
+    },
+  );
+  await t.test(
     "recherche des élèves par prénom, nom complet ou matricule",
     async () => {
       const student = (await view(sec)).enrollments.find(

@@ -199,6 +199,7 @@ model Timetable {
   updatedAt DateTime @updatedAt
   assignment TeachingAssignment @relation(fields:[assignmentId],references:[id])
   assignmentId String
+  subject String?
   room String
   day Int
   start Int

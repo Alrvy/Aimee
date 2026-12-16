@@ -97,6 +97,9 @@ export async function schoolData(
       })
     : [];
   const aIds = assignments.map((a) => a.id);
+  const subjectsByAssignment = new Map(
+    assignments.map((a) => [a.id, a.subject]),
+  );
   const ids = enr.map((e) => e.id);
   const money = finance.includes(u.role) || u.role === "parent";
   const [
@@ -523,7 +526,11 @@ export async function schoolData(
     ),
     dailyCare,
     services,
-    lessons,
+    lessons: lessons.map((lesson) => ({
+      ...lesson,
+      subject:
+        lesson.subject ?? subjectsByAssignment.get(lesson.assignmentId) ?? "",
+    })),
     homework,
     news,
     staff,

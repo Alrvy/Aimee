@@ -149,8 +149,7 @@ export function Dashboard() {
                     "h" +
                     String(l.start % 60).padStart(2, "0") +
                     " · " +
-                    d.assignments.find((a) => a.id === l.assignmentId)
-                      ?.subject +
+                    l.subject +
                     " · " +
                     l.room,
                 ),

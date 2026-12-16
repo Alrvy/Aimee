@@ -983,6 +983,46 @@ test("recette sur PostgreSQL", async (t) => {
     assert.equal(await db.enrollment.count({ where: { id: child.id } }), 1);
     const lesson = d.lessons[0];
     assert.equal((await call(dir, "timetable", lesson)).status, 400);
+    assert.equal(
+      lesson.subject,
+      d.assignments.find((assignment) => assignment.id === lesson.assignmentId)
+        ?.subject,
+    );
+    const polyvalent = await success(dir, "assignments", {
+      teacherId: a.teacherId,
+      classId: c.id,
+      subject: "Toutes les matières",
+    });
+    const slot = {
+      assignmentId: polyvalent.id,
+      room: "Salle de recette",
+      day: 7,
+      start: 720,
+      end: 750,
+    };
+    const first = await success(dir, "timetable", {
+      ...slot,
+      subject: "Mathématiques",
+    });
+    const second = await success(dir, "timetable", {
+      ...slot,
+      start: 750,
+      end: 780,
+      subject: "Lecture en bambara",
+    });
+    assert.equal(
+      (await call(dir, "timetable", { ...slot, subject: "Éveil" })).status,
+      400,
+    );
+    const parentLessons = (await view(parent)).lessons;
+    assert.equal(
+      parentLessons.find((item) => item.id === first.id)?.subject,
+      "Mathématiques",
+    );
+    assert.equal(
+      parentLessons.find((item) => item.id === second.id)?.subject,
+      "Lecture en bambara",
+    );
   });
   await t.test(
     "import contrôlé, transfert sans double facturation",

@@ -122,7 +122,7 @@ export class PrintController {
               time(lesson.start) +
               "–" +
               time(lesson.end),
-            a.subject,
+            lesson.subject,
             a.teacher.name,
             lesson.room,
           ]);

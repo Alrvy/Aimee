@@ -978,6 +978,7 @@ export class ActionsController {
     const v = z
       .object({
         assignmentId: id,
+        subject: str.optional(),
         room: str,
         day: z.coerce.number().int().min(1).max(7),
         start: z.coerce.number().int().min(0).max(1439),

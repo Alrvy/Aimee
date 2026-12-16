@@ -1085,19 +1085,54 @@ export function Modules({ section: s }: { section: Section }) {
       <SchoolSchedule
         days={days}
         plan={
-          dir
-            ? actBtn(t("Planifier un cours", "Schedule lesson"), "timetable", [
-                assign,
-                input("room", t("Salle", "Room")),
-                sel(
-                  "day",
-                  t("Jour", "Day"),
-                  days.map((v, i) => [String(i + 1), v]),
-                ),
-                input("start", t("Début", "Start"), "time"),
-                input("end", t("Fin", "End"), "time"),
-              ])
-            : null
+          dir && !d.user.directionScope
+            ? (classId) => {
+                const teachers: Choice[] = d.assignments
+                  .filter((assignment) => assignment.classId === classId)
+                  .map((assignment) => [
+                    assignment.id,
+                    assignment.teacher.name + " · " + assignment.subject,
+                  ]);
+                if (!teachers.length)
+                  return (
+                    <small>
+                      {t(
+                        "Aucun enseignant affecté à cette classe",
+                        "No teacher assigned to this class",
+                      )}
+                    </small>
+                  );
+                return actBtn(
+                  t("Planifier un cours", "Schedule lesson"),
+                  "timetable",
+                  [
+                    {
+                      ...sel(
+                        "assignmentId",
+                        t("Enseignant affecté", "Assigned teacher"),
+                        teachers,
+                      ),
+                      initial:
+                        teachers.length === 1 ? teachers[0][0] : undefined,
+                    },
+                    input(
+                      "subject",
+                      t("Matière du créneau", "Lesson subject"),
+                      "text",
+                      true,
+                    ),
+                    input("room", t("Salle", "Room")),
+                    sel(
+                      "day",
+                      t("Jour", "Day"),
+                      days.map((v, i) => [String(i + 1), v]),
+                    ),
+                    input("start", t("Début", "Start"), "time"),
+                    input("end", t("Fin", "End"), "time"),
+                  ],
+                );
+              }
+            : undefined
         }
       />
     );

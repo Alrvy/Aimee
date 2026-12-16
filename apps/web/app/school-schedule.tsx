@@ -24,7 +24,7 @@ export function SchoolSchedule({
   plan,
 }: {
   days: string[];
-  plan: ReactNode;
+  plan?: (classId: string) => ReactNode;
 }) {
   const { d, en, t, child, period } = useSchool();
   const locale = en ? "en-GB" : "fr-FR";
@@ -57,9 +57,7 @@ export function SchoolSchedule({
     { length: lastHour - firstHour + 1 },
     (_, index) => (firstHour + index) * 60,
   );
-  const subjects = [
-    ...new Set(d.assignments.map((item) => item.subject)),
-  ].sort();
+  const subjects = [...new Set(d.lessons.map((item) => item.subject))].sort();
   const rooms = [
     ...new Set(lessons.map((item) => item.room).filter(Boolean)),
   ].sort();
@@ -167,7 +165,7 @@ export function SchoolSchedule({
                   </a>
                 </div>
               )}
-              {plan}
+              {plan?.(classId)}
             </div>
           </div>
           <Table
@@ -189,11 +187,11 @@ export function SchoolSchedule({
                         <div
                           className="lessonTile"
                           data-subject-tone={
-                            subjects.indexOf(assignment?.subject ?? "") % 5
+                            subjects.indexOf(lesson.subject) % 5
                           }
                           key={lesson.id}
                         >
-                          <strong>{assignment?.subject}</strong>
+                          <strong>{lesson.subject}</strong>
                           <span>{assignment?.teacher.name}</span>
                           <span>
                             {lesson.room} · {time(lesson.start)}–

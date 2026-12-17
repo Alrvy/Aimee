@@ -57,6 +57,7 @@ export type Field = {
   label: string;
   type?: string;
   options?: Choice[];
+  searchable?: boolean;
   initial?: string;
   optional?: boolean;
   min?: number;

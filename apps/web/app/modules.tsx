@@ -1231,21 +1231,22 @@ export function Modules({ section: s }: { section: Section }) {
         ].map((x) => [x, x]),
       ),
     ];
-    const payable = d.invoices.filter(
-      (invoice) => invoice.balance > 0 || invoice.lines.length > 0,
-    );
+    const paymentOptions: Choice[] = d.paymentStudents.map((entry) => [
+      entry.id,
+      entry.student.firstName + " " + entry.student.lastName + " · " +
+        entry.classroom.name + " · " + entry.student.matricule,
+    ]);
     const newPayment =
       canRecordPayment &&
-      (payable.length > 0 ? (
+      (paymentOptions.length > 0 ? (
         actBtn(
           t("Nouvel encaissement", "New payment"),
           "payments",
           [
-            sel(
-              "invoiceId",
-              t("Élève", "Student"),
-              payable.map((invoice) => [invoice.id, who(invoice.enrollmentId)]),
-            ),
+            {
+              ...sel("enrollmentId", t("Élève", "Student"), paymentOptions),
+              searchable: true,
+            },
             ...paymentFields,
           ],
           { requestKey: crypto.randomUUID() },
@@ -1253,8 +1254,8 @@ export function Modules({ section: s }: { section: Section }) {
       ) : (
         <small>
           {t(
-            "Aucune facture disponible pour un nouvel encaissement.",
-            "No invoice is available for a new payment.",
+            "Aucun élève inscrit pour cette année scolaire.",
+            "No student is enrolled for this academic year.",
           )}
         </small>
       ));

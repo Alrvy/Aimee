@@ -689,6 +689,10 @@ function App() {
     </NextIntlClientProvider>
   );
 }
+function normalizeChoice(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 function Editor({
   spec,
   close,
@@ -702,10 +706,12 @@ function Editor({
 }) {
   const {
     register,
+    setValue,
     handleSubmit,
     formState: { isSubmitting },
   } = useForm<Record<string, string>>();
   const [err, setErr] = useState("");
+  const [optionSearch, setOptionSearch] = useState<Record<string, string>>({});
   return (
     <Dialog.Root
       open
@@ -755,19 +761,42 @@ function Editor({
                   <small> ({en ? "optional" : "facultatif"})</small>
                 )}
                 {f.options ? (
-                  <select
-                    aria-label={f.label}
-                    {...register(f.name)}
-                    required={!f.optional}
-                    defaultValue={f.initial || ""}
-                  >
-                    <option value="">{en ? "Select…" : "Sélectionner…"}</option>
-                    {f.options.map(([id, l]) => (
-                      <option key={id} value={id}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    {f.searchable && (
+                      <input
+                        type="search"
+                        aria-label={en ? "Search for a student" : "Rechercher un élève"}
+                        placeholder={en ? "Name or student number…" : "Nom, prénom ou matricule…"}
+                        autoComplete="off"
+                        value={optionSearch[f.name] ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setOptionSearch((current) => ({ ...current, [f.name]: value }));
+                          setValue(f.name, "");
+                        }}
+                      />
+                    )}
+                    <select
+                      aria-label={f.label}
+                      {...register(f.name)}
+                      required={!f.optional}
+                      defaultValue={f.initial || ""}
+                    >
+                      <option value="">{en ? "Select…" : "Sélectionner…"}</option>
+                      {f.options
+                        .filter(([, label]) =>
+                          !f.searchable ||
+                          normalizeChoice(optionSearch[f.name] ?? "")
+                            .trim().split(/\s+/)
+                            .every((part) => normalizeChoice(label).includes(part)),
+                        )
+                        .map(([id, l]) => (
+                          <option key={id} value={id}>
+                            {l}
+                          </option>
+                        ))}
+                    </select>
+                  </>
                 ) : f.type === "textarea" ? (
                   <textarea
                     {...register(f.name)}

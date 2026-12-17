@@ -59,12 +59,13 @@ export async function tuitionReport(
   const [historical, invoices] = await Promise.all([
     db.historicalFinanceEntry.findMany({
       where: {
-        batch: { yearId, source: { in: sources }, reversedAt: null },
+        batch: { yearId, reversedAt: null },
         category: { in: schoolCategories },
         enrollment: schoolEnrollment,
       },
       select: {
         amount: true,
+        batch: { select: { source: true } },
         enrollment: { select: { studentId: true } },
       },
     }),
@@ -73,6 +74,7 @@ export async function tuitionReport(
       select: {
         enrollment: { select: { studentId: true } },
         discount: true,
+        reconcileHistorical: true,
         lines: { select: { category: true } },
         payments: {
           select: {
@@ -92,9 +94,14 @@ export async function tuitionReport(
     }),
   ]);
 
+  const reconciled = new Set(
+    invoices.filter((invoice) => invoice.reconcileHistorical)
+      .map((invoice) => invoice.enrollment.studentId),
+  );
   const imported = new Map<string, number>();
   for (const entry of historical) {
-    if (entry.enrollment)
+    if (entry.enrollment && (sources.includes(entry.batch.source) ||
+        reconciled.has(entry.enrollment.studentId)))
       imported.set(
         entry.enrollment.studentId,
         (imported.get(entry.enrollment.studentId) ?? 0) + entry.amount,

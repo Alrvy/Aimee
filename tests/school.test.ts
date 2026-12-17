@@ -368,6 +368,27 @@ test("recette sur PostgreSQL", async (t) => {
         await db.invoice.count({ where: { enrollmentId: without.id } }),
         0,
       );
+      await success(cookie, "enrollments/import", {
+        classId: c.id,
+        csv: "Reprise;Recherche;2021-01-02",
+        commit: true,
+      });
+      const pending = await db.enrollment.findFirstOrThrow({
+        where: {
+          classId: c.id,
+          student: { firstName: "Reprise", lastName: "Recherche" },
+        },
+      });
+      assert.ok((await view(cash)).paymentStudents.some((e) => e.id === pending.id));
+      assert.equal((await view(parent)).paymentStudents.length, 0);
+      const pendingPayment = {
+        enrollmentId: pending.id,
+        amount: 400,
+        method: "Espèces",
+        requestKey: randomUUID(),
+      };
+      assert.equal((await call(cash, "payments", pendingPayment)).status, 400);
+      assert.equal(await db.invoice.count({ where: { enrollmentId: pending.id } }), 0);
       await success(cookie, "finance/schedules", {
         ...tariff,
         validated: "true",
@@ -585,6 +606,47 @@ test("recette sur PostgreSQL", async (t) => {
           ?.reversedAt,
       );
       assert.equal((await view(cash)).historicalPayments.length, 0);
+
+      // Imported dossier: historical receipts reduce the balance without
+      // producing duplicate live payments. Rejected payments are atomic.
+      const resumed = await db.historicalFinanceBatch.create({
+        data: {
+          yearId: d.year.id,
+          source: "reprise-recette-" + randomUUID(),
+          fingerprint: randomUUID(),
+          workbookHash: randomUUID().replace(/-/g, "").repeat(2),
+          approvedBy: d.user.id,
+          rows: {
+            create: {
+              sheet: "Scolarité",
+              coordinate: "E2",
+              category: "scolarite",
+              amount: 600,
+              enrollmentId: pending.id,
+              period: "octobre",
+            },
+          },
+        },
+      });
+      assert.equal((await call(cash, "payments", {
+        ...pendingPayment, amount: 1100,
+      })).status, 400);
+      assert.equal(await db.invoice.count({ where: { enrollmentId: pending.id } }), 0);
+      const received = await success(cash, "payments", pendingPayment);
+      assert.equal((await success(cash, "payments", pendingPayment)).id, received.id);
+      const resumedInvoice = await db.invoice.findUniqueOrThrow({
+        where: { enrollmentId: pending.id },
+      });
+      assert.equal(resumedInvoice.amount, 1600);
+      assert.equal(await db.payment.count({ where: { invoiceId: resumedInvoice.id } }), 1);
+      assert.equal((await view(cash)).invoices.find((i) => i.id === resumedInvoice.id)?.balance, 600);
+      assert.equal((await db.paymentAllocation.findFirstOrThrow({
+        where: { paymentId: received.id },
+      })).amount, 400);
+      await success(cash, "payments/" + received.id + "/reverse", {});
+      assert.equal((await view(cash)).invoices.find((i) => i.id === resumedInvoice.id)?.balance, 1000);
+      await success(cookie, historical + "/" + resumed.id + "/reverse", {});
+      assert.equal((await view(cash)).invoices.find((i) => i.id === resumedInvoice.id)?.balance, 1600);
       await db.feeSchedule.delete({
         where: {
           levelId_yearId_title: {

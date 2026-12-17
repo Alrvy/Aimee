@@ -266,6 +266,7 @@ model Invoice {
   enrollment Enrollment @relation(fields:[enrollmentId],references:[id])
   enrollmentId String @unique
   amount Int
+  reconcileHistorical Boolean @default(false)
   discount Int @default(0)
   due DateTime?
   payments Payment[]

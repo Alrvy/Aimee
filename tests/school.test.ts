@@ -1431,6 +1431,10 @@ test("recette sur PostgreSQL", async (t) => {
     const assignment = await db.teachingAssignment.create({
       data: { teacherId: a.teacherId, classId: first.id, subject: "Toutes les matières" },
     });
+    const withTitular: Workspace = await success(admin, "workspace?year=" + year.id);
+    assert.ok(withTitular.lessons.filter((l) => l.classId === first.id && l.kind === "course").every((l) => l.teacherId === a.teacherId));
+    assert.ok(withTitular.lessons.filter((l) => l.classId === first.id && l.kind === "break").every((l) => l.teacherId === null));
+    assert.ok(withTitular.lessons.filter((l) => l.classId === second.id).every((l) => l.teacherId === null));
     const lesson = {
       assignmentId: assignment.id,
       room: "Salle de recette",

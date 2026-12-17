@@ -143,7 +143,7 @@ export function Dashboard() {
               label: t("Cours du jour", "Today’s lessons"),
               rows: d.lessons
                 .filter((l) => l.day === (new Date().getUTCDay() || 7) && l.kind === "course" &&
-                  (role !== "teacher" || l.assignmentId !== null))
+                  (role !== "teacher" || l.teacherId === d.user.id))
                 .map(
                   (l) =>
                     Math.floor(l.start / 60) +

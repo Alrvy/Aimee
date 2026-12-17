@@ -32,7 +32,6 @@ export function SchoolSchedule({
   const classId = d.classes.some((item) => item.id === selected)
     ? selected
     : (d.classes[0]?.id ?? "");
-  const assignments = new Map(d.assignments.map((item) => [item.id, item]));
   const reportUrl = (selectedClass: string) =>
     "/api/v1/print/timetable?" +
     new URLSearchParams({
@@ -185,9 +184,6 @@ export function SchoolSchedule({
                         (preciseSlots ? lesson.start : Math.floor(lesson.start / 60) * 60) === start,
                     )
                     .map((lesson) => {
-                      const assignment = lesson.assignmentId
-                        ? assignments.get(lesson.assignmentId)
-                        : undefined;
                       return (
                         <div
                           className="lessonTile"
@@ -197,7 +193,7 @@ export function SchoolSchedule({
                           key={lesson.id}
                         >
                           <strong>{lesson.subject}</strong>
-                          {assignment && <span>{assignment.teacher.name}</span>}
+                          {lesson.teacherName && <span>{lesson.teacherName}</span>}
                           <span>
                             {lesson.room ? lesson.room + " · " : ""}{time(lesson.start)}–
                             {time(lesson.end)}

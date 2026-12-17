@@ -8,6 +8,7 @@ import {
   ChevronRight,
   DoorOpen,
   Download,
+  Pencil,
   Users,
 } from "lucide-react";
 import { Table, useSchool, type Choice } from "./ui";
@@ -30,6 +31,7 @@ export function SchoolSchedule({
   const canEdit = ["admin", "director"].includes(d.user.role);
   const locale = en ? "en-GB" : "fr-FR";
   const [selected, setSelected] = useState("");
+  const [selectedLessonId, setSelectedLessonId] = useState("");
   const classId = d.classes.some((item) => item.id === selected)
     ? selected
     : (d.classes[0]?.id ?? "");
@@ -45,7 +47,10 @@ export function SchoolSchedule({
   const lessons = d.lessons.filter(
     (item) => item.classId === classId,
   );
+  const editableLessons = lessons.filter((lesson) => lesson.kind === "course");
+  const selectedLesson = editableLessons.find((lesson) => lesson.id === selectedLessonId);
   function editLesson(lesson: (typeof d.lessons)[number]) {
+    if (!canEdit || lesson.kind !== "course") return;
     const assigned = d.assignments.filter((item) => item.classId === lesson.classId);
     const teachers: Choice[] = assigned.map((item) => [
       item.id, item.teacher.name + " · " + item.subject,
@@ -207,6 +212,29 @@ export function SchoolSchedule({
               {plan?.(classId)}
             </div>
           </div>
+          {canEdit && editableLessons.length > 0 && (
+            <div className="scheduleEditToolbar">
+              <p><Pencil size={15} aria-hidden="true" /> {t("Touchez un cours pour le modifier.", "Tap a lesson to edit it.")}</p>
+              <div className="scheduleEditChoice">
+                <select
+                  aria-label={t("Cours à modifier", "Lesson to edit")}
+                  value={selectedLesson?.id ?? ""}
+                  onChange={(event) => setSelectedLessonId(event.target.value)}
+                >
+                  <option value="">{t("Sélectionner un cours…", "Select a lesson…")}</option>
+                  {editableLessons.map((lesson) => (
+                    <option key={lesson.id} value={lesson.id}>
+                      {days[lesson.day - 1]} · {time(lesson.start)}–{time(lesson.end)} · {lesson.subject}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="softBtn" disabled={!selectedLesson}
+                  onClick={() => selectedLesson && editLesson(selectedLesson)}>
+                  <Pencil size={14} aria-hidden="true" /> {t("Modifier", "Edit")}
+                </button>
+              </div>
+            </div>
+          )}
           <Table
             key={classId}
             headers={[t("Horaire", "Time"), ...days]}
@@ -222,25 +250,37 @@ export function SchoolSchedule({
                     )
                     .map((lesson) => {
                       const editable = canEdit && lesson.kind === "course";
-                      const Tile = editable ? "button" : "div";
-                      return (
-                        <Tile
-                          className={"lessonTile" + (editable ? " editableLesson" : "")}
-                          data-subject-tone={subjects.indexOf(lesson.subject) % 5}
-                          key={lesson.id}
-                          {...(editable ? {
-                            type: "button" as const,
-                            onClick: () => editLesson(lesson),
-                            "aria-label": t("Modifier ", "Edit ") + lesson.subject + " · " + days[index] + " " + time(lesson.start),
-                          } : {})}
-                        >
+                      const tone = subjects.indexOf(lesson.subject) % 5;
+                      const content = (
+                        <>
                           <strong>{lesson.subject}</strong>
                           {lesson.teacherName && <span>{lesson.teacherName}</span>}
                           <span>
                             {lesson.room ? lesson.room + " · " : ""}{time(lesson.start)}–
                             {time(lesson.end)}
                           </span>
-                        </Tile>
+                        </>
+                      );
+                      if (editable) return (
+                        <button
+                          type="button"
+                          className="lessonTile editableLesson"
+                          data-subject-tone={tone}
+                          data-lesson-id={lesson.id}
+                          key={lesson.id}
+                          aria-label={t("Modifier ", "Edit ") + lesson.subject + " · " + days[index] + " " + time(lesson.start)}
+                          onClick={() => editLesson(lesson)}
+                        >
+                          {content}
+                          <span className="lessonEditLabel" aria-hidden="true">
+                            <Pencil size={12} /> {t("Modifier", "Edit")}
+                          </span>
+                        </button>
+                      );
+                      return (
+                        <div className="lessonTile" data-subject-tone={tone} key={lesson.id}>
+                          {content}
+                        </div>
                       );
                     })}
                 </div>

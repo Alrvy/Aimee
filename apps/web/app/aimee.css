@@ -1595,3 +1595,39 @@
 .modalFoot:has(.lessonDelete) {
   flex-wrap: wrap;
 }
+
+/* Explicit touch affordances, without intercepting horizontal table scrolling. */
+.scheduleEditToolbar {
+  padding: 8px 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+.scheduleEditToolbar p,
+.scheduleEditChoice,
+.lessonEditLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scheduleEditToolbar p { font-size: 12px; }
+.scheduleEditChoice select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+}
+.scheduleEditChoice button { flex-shrink: 0; min-height: 40px; }
+.schedulePanel button.editableLesson {
+  min-height: 48px;
+  touch-action: manipulation;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: rgba(0, 85, 65, 0.2);
+}
+.lessonEditLabel {
+  font-size: 10px;
+  font-weight: 650;
+  border-top: 1px solid currentColor;
+  padding-top: 4px;
+  margin-top: 3px;
+}
+.lessonEditLabel svg { flex-shrink: 0; }

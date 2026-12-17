@@ -359,6 +359,50 @@ try {
   await page.locator("button.lessonTile").filter({ hasText: "Éveil corrigé" }).click();
   await page.getByRole("dialog").getByLabel("Matière du créneau").fill(originalSubject);
   await confirm();
+  // Reproduce the administrator's exact use case: imported primary lesson,
+  // horizontally scrolling mobile timetable and a real touchscreen tap.
+  const adminContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  });
+  try {
+    const phone = await adminContext.newPage();
+    phone.on("pageerror", (e) => errors.push(e.message));
+    await phone.goto("http://127.0.0.1:3102");
+    await phone.locator(".welcome").waitFor();
+    const member = await (await phone.request.get("http://127.0.0.1:3102/api/v1/auth/me")).json();
+    assert.equal(member.role, "admin");
+    await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    await phone.locator("nav").getByRole("button", { name: "Emploi du temps", exact: true }).tap();
+    await phone.getByLabel("Année scolaire", { exact: true }).selectOption({ label: "2026 / 2027" });
+    const classSelect = phone.getByLabel("Classe de l’emploi du temps");
+    await classSelect.locator("option").filter({ hasText: /^4e année$/ }).waitFor({ state: "attached" });
+    await classSelect.selectOption({ label: "4e année" });
+    const course = phone.getByRole("button", { name: "Modifier Géographie · Mardi 14:30", exact: true });
+    await course.scrollIntoViewIfNeeded();
+    await course.tap();
+    const editor = phone.getByRole("dialog");
+    await editor.getByRole("heading", { name: "Modifier le cours" }).waitFor();
+    assert.equal(await editor.getByLabel("Matière du créneau").inputValue(), "Géographie");
+    assert.equal(await editor.getByLabel("Début", { exact: true }).inputValue(), "14:30");
+    await editor.getByLabel("Matière du créneau").fill("Géographie corrigée");
+    await editor.getByRole("button", { name: "Confirmer", exact: true }).tap();
+    await editor.waitFor({ state: "hidden" });
+    const changed = phone.getByRole("button", { name: "Modifier Géographie corrigée · Mardi 14:30", exact: true });
+    await changed.waitFor();
+    const choice = phone.getByLabel("Cours à modifier");
+    await choice.selectOption(await changed.getAttribute("data-lesson-id"));
+    await phone.getByRole("button", { name: "Modifier", exact: true }).tap();
+    await editor.getByLabel("Matière du créneau").fill("Géographie");
+    await editor.getByRole("button", { name: "Confirmer", exact: true }).tap();
+    await editor.waitFor({ state: "hidden" });
+    await course.waitFor();
+    assert.equal(await phone.getByRole("button", { name: /^Modifier Récréation/ }).count(), 0);
+  } finally {
+    await adminContext.close();
+  }
   await page
     .getByRole("heading", { name: "Calendrier scolaire", exact: true })
     .waitFor();

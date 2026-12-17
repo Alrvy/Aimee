@@ -10,7 +10,7 @@ import {
   Download,
   Users,
 } from "lucide-react";
-import { Table, useSchool } from "./ui";
+import { Table, useSchool, type Choice } from "./ui";
 import { denied } from "../../../packages/types/permissions";
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
@@ -26,7 +26,8 @@ export function SchoolSchedule({
   days: string[];
   plan?: (classId: string) => ReactNode;
 }) {
-  const { d, en, t, child, period } = useSchool();
+  const { d, en, t, child, period, form } = useSchool();
+  const canEdit = ["admin", "director"].includes(d.user.role);
   const locale = en ? "en-GB" : "fr-FR";
   const [selected, setSelected] = useState("");
   const classId = d.classes.some((item) => item.id === selected)
@@ -44,6 +45,42 @@ export function SchoolSchedule({
   const lessons = d.lessons.filter(
     (item) => item.classId === classId,
   );
+  function editLesson(lesson: (typeof d.lessons)[number]) {
+    const assigned = d.assignments.filter((item) => item.classId === lesson.classId);
+    const teachers: Choice[] = assigned.map((item) => [
+      item.id, item.teacher.name + " · " + item.subject,
+    ]);
+    const matching = assigned.filter((item) => item.teacher.id === lesson.teacherId);
+    const preferred = matching.find((item) => item.subject === lesson.subject)
+      ?? matching.find((item) => item.subject === "Toutes les matières")
+      ?? matching[0];
+    const source = lesson.assignmentId === null ? "class" : "assigned";
+    const path = "timetable/" + encodeURIComponent(lesson.id);
+    form({
+      title: t("Modifier le cours", "Edit lesson"),
+      path: path + "/edit",
+      defaults: { source },
+      fields: [
+        {
+          name: "assignmentId",
+          label: t("Enseignant affecté", "Assigned teacher"),
+          options: teachers,
+          initial: lesson.assignmentId ?? preferred?.id ?? "",
+          optional: source === "class",
+        },
+        { name: "subject", label: t("Matière du créneau", "Lesson subject"), initial: lesson.subject },
+        { name: "room", label: t("Salle", "Room"), initial: lesson.room, optional: true },
+        { name: "day", label: t("Jour", "Day"), options: days.map((day, i) => [String(i + 1), day]), initial: String(lesson.day) },
+        { name: "start", label: t("Début", "Start"), type: "time", initial: time(lesson.start) },
+        { name: "end", label: t("Fin", "End"), type: "time", initial: time(lesson.end) },
+      ],
+      remove: {
+        path: path + "/delete",
+        data: { source },
+        description: t("Supprimer définitivement ce cours de l’emploi du temps ?", "Permanently delete this lesson from the timetable?"),
+      },
+    });
+  }
   const firstHour = Math.min(
     8,
     ...lessons.map((lesson) => Math.floor(lesson.start / 60)),
@@ -184,13 +221,18 @@ export function SchoolSchedule({
                         (preciseSlots ? lesson.start : Math.floor(lesson.start / 60) * 60) === start,
                     )
                     .map((lesson) => {
+                      const editable = canEdit && lesson.kind === "course";
+                      const Tile = editable ? "button" : "div";
                       return (
-                        <div
-                          className="lessonTile"
-                          data-subject-tone={
-                            subjects.indexOf(lesson.subject) % 5
-                          }
+                        <Tile
+                          className={"lessonTile" + (editable ? " editableLesson" : "")}
+                          data-subject-tone={subjects.indexOf(lesson.subject) % 5}
                           key={lesson.id}
+                          {...(editable ? {
+                            type: "button" as const,
+                            onClick: () => editLesson(lesson),
+                            "aria-label": t("Modifier ", "Edit ") + lesson.subject + " · " + days[index] + " " + time(lesson.start),
+                          } : {})}
                         >
                           <strong>{lesson.subject}</strong>
                           {lesson.teacherName && <span>{lesson.teacherName}</span>}
@@ -198,7 +240,7 @@ export function SchoolSchedule({
                             {lesson.room ? lesson.room + " · " : ""}{time(lesson.start)}–
                             {time(lesson.end)}
                           </span>
-                        </div>
+                        </Tile>
                       );
                     })}
                 </div>

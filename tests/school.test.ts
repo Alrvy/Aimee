@@ -1428,6 +1428,26 @@ test("recette sur PostgreSQL", async (t) => {
     assert.ok(portal.lessons.some((l) => l.classId === second.id && l.subject === "Libre" && l.day === 3 && l.start === 900 && l.end === 990));
     assert.equal((await success(cash, "workspace?year=" + year.id)).lessons.length, 0);
     assert.equal((await call(admin, "print/timetable?year=" + year.id + "&class=" + first.id)).status, 200);
+    const extraClasses = new Map<number, string>();
+    for (const level of [3, 4, 5, 6]) {
+      const grade = await db.gradeLevel.findUniqueOrThrow({ where: { name: level + "e année" } });
+      const classroom = await db.classroom.create({
+        data: { name: level + "e année", levelId: grade.id, yearId: year.id },
+      });
+      extraClasses.set(level, classroom.id);
+    }
+    const extraSql = await readFile("prisma/migrations/202612170003_aimee_primary_timetable_3_4_6/migration.sql", "utf8");
+    await db.$executeRawUnsafe(extraSql.slice(extraSql.indexOf("WITH source_slots")));
+    await db.$executeRawUnsafe(extraSql.slice(extraSql.indexOf("WITH source_slots")));
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(3)! } }), 50);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(4)! } }), 55);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(6)! } }), 59);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(5)! } }), 0);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: second.id } }), 55);
+    assert.ok(await db.classScheduleSlot.findFirst({ where: { classId: extraClasses.get(3)!, day: 2, subject: "ECM", start: 480, end: 520 } }));
+    assert.ok(await db.classScheduleSlot.findFirst({ where: { classId: extraClasses.get(4)!, day: 2, subject: "Géographie", start: 870, end: 930 } }));
+    assert.ok(await db.classScheduleSlot.findFirst({ where: { classId: extraClasses.get(6)!, day: 5, subject: "Dictée de contrôle", start: 690, end: 720 } }));
     const assignment = await db.teachingAssignment.create({
       data: { teacherId: a.teacherId, classId: first.id, subject: "Toutes les matières" },
     });
@@ -1448,5 +1468,26 @@ test("recette sur PostgreSQL", async (t) => {
     const updated: Workspace = await success(admin, "workspace?year=" + year.id);
     assert.ok(updated.lessons.some((l) => l.id === planned.id && l.assignmentId === assignment.id));
     assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57-1);
+
+    const edit = { ...lesson, source: "assigned", subject: "Sport" };
+    assert.equal((await call(tea, "timetable/" + planned.id + "/edit", edit)).status, 403);
+    assert.equal((await call(dir, "timetable/" + planned.id + "/edit", { ...edit, start: 525, end: 555 })).status, 400);
+    const edited = await success(dir, "timetable/" + planned.id + "/edit", edit);
+    assert.equal(edited.id, planned.id);
+    assert.equal(edited.subject, "Sport");
+    const imported = updated.lessons.find((l) => l.classId === second.id && l.kind === "course" && l.assignmentId === null)!;
+    const importedEdit = {
+      source: "class", subject: "Lecture corrigée", day: imported.day,
+      start: imported.start, end: imported.end,
+    };
+    await success(admin, "timetable/" + imported.id + "/edit", importedEdit);
+    assert.equal((await db.classScheduleSlot.findUniqueOrThrow({ where: { id: imported.id } })).subject, "Lecture corrigée");
+    const pause = updated.lessons.find((l) => l.classId === second.id && l.kind === "break")!;
+    assert.equal((await call(admin, "timetable/" + pause.id + "/delete", { source: "class" })).ok, false);
+    assert.equal((await call(tea, "timetable/" + imported.id + "/delete", { source: "class" })).status, 403);
+    await success(admin, "timetable/" + imported.id + "/delete", { source: "class" });
+    assert.equal(await db.classScheduleSlot.count({ where: { id: imported.id } }), 0);
+    await success(dir, "timetable/" + planned.id + "/delete", { source: "assigned" });
+    assert.equal(await db.timetable.count({ where: { id: planned.id } }), 0);
   });
 });

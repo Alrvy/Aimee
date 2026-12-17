@@ -342,6 +342,23 @@ try {
     .filter({ hasText: "Salle 1" })
     .first()
     .waitFor();
+  assert.equal(await page.locator("button.lessonTile").count(), 0);
+  await switchRole("Direction");
+  await nav("Emploi du temps");
+  await page.getByLabel("Classe de l’emploi du temps").selectOption({ label: "Petite section A" });
+  const editableLesson = page.locator("button.lessonTile").filter({ hasText: "Salle 1" }).first();
+  await editableLesson.click();
+  const lessonEditor = page.getByRole("dialog");
+  await lessonEditor.getByRole("heading", { name: "Modifier le cours" }).waitFor();
+  assert.equal(await lessonEditor.getByLabel("Salle").inputValue(), "Salle 1");
+  assert.ok(await lessonEditor.getByLabel("Début", { exact: true }).inputValue());
+  assert.ok(await lessonEditor.getByLabel("Enseignant affecté").inputValue());
+  const originalSubject = await lessonEditor.getByLabel("Matière du créneau").inputValue();
+  await lessonEditor.getByLabel("Matière du créneau").fill("Éveil corrigé");
+  await confirm();
+  await page.locator("button.lessonTile").filter({ hasText: "Éveil corrigé" }).click();
+  await page.getByRole("dialog").getByLabel("Matière du créneau").fill(originalSubject);
+  await confirm();
   await page
     .getByRole("heading", { name: "Calendrier scolaire", exact: true })
     .waitFor();

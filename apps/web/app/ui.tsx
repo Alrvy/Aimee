@@ -74,6 +74,7 @@ export type FormSpec = {
   defaults?: Record<string, unknown>;
   onSave?: (result: unknown) => void;
   description?: string;
+  remove?: { path: string; data: Record<string, unknown>; description: string };
 };
 type Context = {
   d: Workspace;

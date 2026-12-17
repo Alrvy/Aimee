@@ -120,6 +120,14 @@ export async function schoolData(
   const subjectsByAssignment = new Map(
     assignments.map((a) => [a.id, a.subject]),
   );
+  const classesByAssignment = new Map(
+    assignments.map((a) => [a.id, a.classId]),
+  );
+  const classScheduleSlots = timetable
+    ? await db.classScheduleSlot.findMany({
+        where: { classId: { in: classes.map((c) => c.id) } },
+      })
+    : [];
   const ids = enr.map((e) => e.id);
   const money = finance.includes(u.role) || u.role === "parent";
   const [
@@ -556,11 +564,21 @@ export async function schoolData(
     ),
     dailyCare,
     services,
-    lessons: lessons.map((lesson) => ({
-      ...lesson,
-      subject:
-        lesson.subject ?? subjectsByAssignment.get(lesson.assignmentId) ?? "",
-    })),
+    lessons: [
+      ...lessons.map((lesson) => ({
+        ...lesson,
+        classId: classesByAssignment.get(lesson.assignmentId) ?? "",
+        kind: "course",
+        subject:
+          lesson.subject ?? subjectsByAssignment.get(lesson.assignmentId) ?? "",
+      })),
+      ...classScheduleSlots.map((slot) => ({
+        ...slot,
+        assignmentId: null,
+        room: "",
+        published: true,
+      })),
+    ].sort((a, b) => a.day - b.day || a.start - b.start || a.id.localeCompare(b.id)),
     homework,
     news,
     staff,

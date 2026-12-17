@@ -142,7 +142,8 @@ export function Dashboard() {
               page: "schedule" as const,
               label: t("Cours du jour", "Today’s lessons"),
               rows: d.lessons
-                .filter((l) => l.day === (new Date().getUTCDay() || 7))
+                .filter((l) => l.day === (new Date().getUTCDay() || 7) && l.kind === "course" &&
+                  (role !== "teacher" || l.assignmentId !== null))
                 .map(
                   (l) =>
                     Math.floor(l.start / 60) +
@@ -150,8 +151,7 @@ export function Dashboard() {
                     String(l.start % 60).padStart(2, "0") +
                     " · " +
                     l.subject +
-                    " · " +
-                    l.room,
+                    (l.room ? " · " + l.room : ""),
                 ),
             },
             {

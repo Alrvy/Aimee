@@ -114,17 +114,17 @@ export class PrintController {
         Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
       rows = [];
       for (const lesson of d.lessons) {
-        const a = assignments.get(lesson.assignmentId);
-        if (a && (!cls || cls.id === a.classId))
+        const a = lesson.assignmentId ? assignments.get(lesson.assignmentId) : undefined;
+        if (!cls || cls.id === lesson.classId)
           rows.push([
             days[lesson.day - 1] +
               " " +
               time(lesson.start) +
               "–" +
               time(lesson.end),
-            lesson.subject,
-            a.teacher.name,
-            lesson.room,
+            (cls ? "" : (d.classes.find((c) => c.id === lesson.classId)?.name ?? "") + " · ") + lesson.subject,
+            a?.teacher.name ?? "—",
+            lesson.room || "—",
           ]);
       }
     } else {

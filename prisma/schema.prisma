@@ -111,6 +111,7 @@ model Classroom {
   capacity Int?
   enrollments Enrollment[]
   assignments TeachingAssignment[]
+  classScheduleSlots ClassScheduleSlot[]
   announcements Announcement[]
   @@unique([yearId,name])
 }
@@ -192,6 +193,17 @@ model TeachingAssignment {
   lessons Timetable[]
   homework Homework[]
   @@unique([teacherId,classId,subject])
+}
+model ClassScheduleSlot {
+  id String @id @default(cuid())
+  classroom Classroom @relation(fields:[classId],references:[id])
+  classId String
+  subject String
+  kind String @default("course")
+  day Int
+  start Int
+  end Int
+  @@unique([classId,day,start])
 }
 model Timetable {
   id String @id @default(cuid())

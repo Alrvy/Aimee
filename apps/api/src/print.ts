@@ -106,7 +106,6 @@ export class PrintController {
         tr("Salle", "Room"),
       ];
       fractions = [0.26, 0.26, 0.3, 0.18];
-      const assignments = new Map(d.assignments.map((a) => [a.id, a]));
       const days = en
         ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         : ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -114,17 +113,16 @@ export class PrintController {
         Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
       rows = [];
       for (const lesson of d.lessons) {
-        const a = assignments.get(lesson.assignmentId);
-        if (a && (!cls || cls.id === a.classId))
+        if (!cls || cls.id === lesson.classId)
           rows.push([
             days[lesson.day - 1] +
               " " +
               time(lesson.start) +
               "–" +
               time(lesson.end),
-            lesson.subject,
-            a.teacher.name,
-            lesson.room,
+            (cls ? "" : (d.classes.find((c) => c.id === lesson.classId)?.name ?? "") + " · ") + lesson.subject,
+            lesson.teacherName ?? "—",
+            lesson.room || "—",
           ]);
       }
     } else {

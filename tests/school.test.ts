@@ -1397,4 +1397,56 @@ test("recette sur PostgreSQL", async (t) => {
       assert.equal((await studentBalance())?.balance, 190000);
     },
   );
+
+  await t.test("horaires de classe Aimée 2026-2027 sans affectations inventées", async () => {
+    const year = await db.academicYear.create({
+      data: { name: "2026 / 2027", orgId: d.org.id },
+    });
+    const levels = await db.gradeLevel.findMany({
+      where: { name: { in: ["1re année", "2e année"] } },
+    });
+    assert.equal(levels.length, 2);
+    const first = await db.classroom.create({
+      data: { name: "1re année", levelId: levels.find((l) => l.name === "1re année")!.id, yearId: year.id },
+    });
+    const second = await db.classroom.create({
+      data: { name: "2e année", levelId: levels.find((l) => l.name === "2e année")!.id, yearId: year.id },
+    });
+    const otherClass = await db.classroom.create({
+      data: { name: "Autre classe", levelId: first.levelId, yearId: year.id },
+    });
+    const sql = await readFile("prisma/migrations/202612170002_aimee_primary_timetable/migration.sql", "utf8");
+    const insert = sql.slice(sql.indexOf("WITH source_slots"));
+    await db.$executeRawUnsafe(insert);
+    await db.$executeRawUnsafe(insert);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: second.id } }), 55);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: otherClass.id } }), 0);
+    const portal: Workspace = await success(admin, "workspace?year=" + year.id);
+    assert.ok(portal.lessons.some((l) => l.classId === first.id && l.subject === "EPS" && l.day === 2 && l.start === 480 && l.end === 540 && l.assignmentId === null));
+    assert.ok(portal.lessons.some((l) => l.classId === second.id && l.subject === "Anglais" && l.day === 1 && l.start === 660 && l.end === 720));
+    assert.ok(portal.lessons.some((l) => l.classId === second.id && l.subject === "Libre" && l.day === 3 && l.start === 900 && l.end === 990));
+    assert.equal((await success(cash, "workspace?year=" + year.id)).lessons.length, 0);
+    assert.equal((await call(admin, "print/timetable?year=" + year.id + "&class=" + first.id)).status, 200);
+    const assignment = await db.teachingAssignment.create({
+      data: { teacherId: a.teacherId, classId: first.id, subject: "Toutes les matières" },
+    });
+    const withTitular: Workspace = await success(admin, "workspace?year=" + year.id);
+    assert.ok(withTitular.lessons.filter((l) => l.classId === first.id && l.kind === "course").every((l) => l.teacherId === a.teacherId));
+    assert.ok(withTitular.lessons.filter((l) => l.classId === first.id && l.kind === "break").every((l) => l.teacherId === null));
+    assert.ok(withTitular.lessons.filter((l) => l.classId === second.id).every((l) => l.teacherId === null));
+    const lesson = {
+      assignmentId: assignment.id,
+      room: "Salle de recette",
+      day: 2,
+      start: 480,
+      end: 540,
+      subject: "EPS",
+    };
+    assert.equal((await call(dir, "timetable", { ...lesson, subject: "Lecture" })).status, 400);
+    const planned = await success(dir, "timetable", lesson);
+    const updated: Workspace = await success(admin, "workspace?year=" + year.id);
+    assert.ok(updated.lessons.some((l) => l.id === planned.id && l.assignmentId === assignment.id));
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57-1);
+  });
 });

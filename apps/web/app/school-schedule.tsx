@@ -32,7 +32,6 @@ export function SchoolSchedule({
   const classId = d.classes.some((item) => item.id === selected)
     ? selected
     : (d.classes[0]?.id ?? "");
-  const assignments = new Map(d.assignments.map((item) => [item.id, item]));
   const reportUrl = (selectedClass: string) =>
     "/api/v1/print/timetable?" +
     new URLSearchParams({
@@ -43,7 +42,7 @@ export function SchoolSchedule({
       period,
     });
   const lessons = d.lessons.filter(
-    (item) => assignments.get(item.assignmentId)?.classId === classId,
+    (item) => item.classId === classId,
   );
   const firstHour = Math.min(
     8,
@@ -53,10 +52,13 @@ export function SchoolSchedule({
     16,
     ...lessons.map((lesson) => Math.floor(lesson.start / 60)),
   );
-  const slots = Array.from(
-    { length: lastHour - firstHour + 1 },
-    (_, index) => (firstHour + index) * 60,
-  );
+  const preciseSlots = lessons.some((lesson) => lesson.assignmentId === null);
+  const slots = preciseSlots
+    ? [...new Set(lessons.map((lesson) => lesson.start))].sort((a, b) => a - b)
+    : Array.from(
+        { length: lastHour - firstHour + 1 },
+        (_, index) => (firstHour + index) * 60,
+      );
   const subjects = [...new Set(d.lessons.map((item) => item.subject))].sort();
   const rooms = [
     ...new Set(lessons.map((item) => item.room).filter(Boolean)),
@@ -179,10 +181,9 @@ export function SchoolSchedule({
                     .filter(
                       (lesson) =>
                         lesson.day === index + 1 &&
-                        Math.floor(lesson.start / 60) * 60 === start,
+                        (preciseSlots ? lesson.start : Math.floor(lesson.start / 60) * 60) === start,
                     )
                     .map((lesson) => {
-                      const assignment = assignments.get(lesson.assignmentId);
                       return (
                         <div
                           className="lessonTile"
@@ -192,9 +193,9 @@ export function SchoolSchedule({
                           key={lesson.id}
                         >
                           <strong>{lesson.subject}</strong>
-                          <span>{assignment?.teacher.name}</span>
+                          {lesson.teacherName && <span>{lesson.teacherName}</span>}
                           <span>
-                            {lesson.room} · {time(lesson.start)}–
+                            {lesson.room ? lesson.room + " · " : ""}{time(lesson.start)}–
                             {time(lesson.end)}
                           </span>
                         </div>

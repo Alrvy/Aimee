@@ -120,6 +120,40 @@ export async function schoolData(
   const subjectsByAssignment = new Map(
     assignments.map((a) => [a.id, a.subject]),
   );
+  const classesByAssignment = new Map(
+    assignments.map((a) => [a.id, a.classId]),
+  );
+  const teachersByAssignment = new Map(
+    assignments.map((a) => [a.id, a.teacher]),
+  );
+  const classScheduleSlots = timetable
+    ? await db.classScheduleSlot.findMany({
+        where: { classId: { in: classes.map((c) => c.id) } },
+      })
+    : [];
+  // A primary class has one titular teacher. Resolve the real existing
+  // assignment only if all its active teaching assignments agree.
+  // Never invent a teacher or infer uniqueness from a teacher-scoped query.
+  const slotClassIds = [...new Set(classScheduleSlots.map((slot) => slot.classId))];
+  const titularAssignments = slotClassIds.length
+    ? await db.teachingAssignment.findMany({
+        where: {
+          classId: { in: slotClassIds },
+          teacher: { orgId: u.orgId, active: true, deletedAt: null, role: "teacher" },
+        },
+        select: { classId: true, teacher: { select: { id: true, name: true } } },
+      })
+    : [];
+  const titulars = new Map<string, Map<string, { id: string; name: string }>>();
+  for (const { classId, teacher } of titularAssignments) {
+    const teachers = titulars.get(classId) ?? new Map();
+    teachers.set(teacher.id, teacher);
+    titulars.set(classId, teachers);
+  }
+  const titular = (classId: string) => {
+    const teachers = titulars.get(classId);
+    return teachers?.size === 1 ? teachers.values().next().value : undefined;
+  };
   const ids = enr.map((e) => e.id);
   const money = finance.includes(u.role) || u.role === "parent";
   const [
@@ -556,11 +590,25 @@ export async function schoolData(
     ),
     dailyCare,
     services,
-    lessons: lessons.map((lesson) => ({
-      ...lesson,
-      subject:
-        lesson.subject ?? subjectsByAssignment.get(lesson.assignmentId) ?? "",
-    })),
+    lessons: [
+      ...lessons.map((lesson) => ({
+        ...lesson,
+        classId: classesByAssignment.get(lesson.assignmentId) ?? "",
+        kind: "course",
+        teacherId: teachersByAssignment.get(lesson.assignmentId)?.id ?? null,
+        teacherName: teachersByAssignment.get(lesson.assignmentId)?.name ?? null,
+        subject:
+          lesson.subject ?? subjectsByAssignment.get(lesson.assignmentId) ?? "",
+      })),
+      ...classScheduleSlots.map((slot) => ({
+        ...slot,
+        assignmentId: null,
+        teacherId: slot.kind === "course" ? titular(slot.classId)?.id ?? null : null,
+        teacherName: slot.kind === "course" ? titular(slot.classId)?.name ?? null : null,
+        room: "",
+        published: true,
+      })),
+    ].sort((a, b) => a.day - b.day || a.start - b.start || a.id.localeCompare(b.id)),
     homework,
     news,
     staff,

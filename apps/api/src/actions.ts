@@ -1096,6 +1096,29 @@ export class ActionsController {
         })
       )
         invalid("Ce créneau est déjà occupé");
+      const classSlots = await t.classScheduleSlot.findMany({
+        where: {
+          classId: a.classId,
+          day: v.day,
+          start: { lt: v.end },
+          end: { gt: v.start },
+        },
+      });
+      if (classSlots.length) {
+        const slot = classSlots[0];
+        const normalize = (value: string) =>
+          value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        if (
+          classSlots.length !== 1 ||
+          slot.kind !== "course" ||
+          slot.start !== v.start ||
+          slot.end !== v.end ||
+          normalize(slot.subject) !== normalize(v.subject ?? a.subject)
+        )
+          invalid("Ce créneau est déjà occupé dans l’emploi du temps de la classe");
+        // A matching class slot becomes a real assigned course, atomically.
+        await t.classScheduleSlot.delete({ where: { id: slot.id } });
+      }
       return t.timetable.create({ data: v });
     });
   }
@@ -1393,6 +1416,7 @@ export class ActionsController {
             select: {
               enrollments: true,
               assignments: true,
+              classScheduleSlots: true,
               announcements: true,
             },
           },
@@ -1400,7 +1424,7 @@ export class ActionsController {
       });
       if (Object.values(cls._count).some((count) => count > 0))
         invalid(
-          "Cette classe contient des inscriptions, des affectations ou des annonces",
+          "Cette classe contient des inscriptions, des affectations, un emploi du temps ou des annonces",
         );
       await t.classroom.delete({ where: { id } });
       return audit(t, u, "classe.suppression", id);

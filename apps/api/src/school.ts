@@ -23,6 +23,7 @@ import {
 import { balance } from "../../../packages/utils/school";
 import { db } from "../../../packages/config/db";
 import { tuitionReport } from "./tuition";
+import { appliedHistoricalCredit, historicalSchoolCredits } from "./receipt-balance";
 export async function schoolData(
   u: User,
   yearId?: string,
@@ -66,6 +67,28 @@ export async function schoolData(
     },
     orderBy: { createdAt: "desc" },
   });
+  // A minimal financial picker, separate from the accountant's usual
+  // invoice-only dossier scope. Never expose these options to other roles.
+  const paymentStudents = finance.includes(u.role)
+    ? await db.enrollment.findMany({
+        where: {
+          yearId: year.id,
+          active: true,
+          student: { archived: false },
+          classroom: { year: { orgId: u.orgId } },
+        },
+        select: {
+          id: true,
+          student: { select: { firstName: true, lastName: true, matricule: true } },
+          classroom: { select: { name: true } },
+        },
+        orderBy: [
+          { student: { lastName: "asc" } },
+          { student: { firstName: "asc" } },
+          { id: "asc" },
+        ],
+      })
+    : [];
   const restricted = family(u) || u.role === "teacher";
   const classIds = [
     ...new Set(
@@ -502,10 +525,25 @@ export async function schoolData(
     levels,
     assignments,
     enrollments: enr,
+    paymentStudents,
     attendance,
     assessments,
     reports,
-    invoices: invoices.map((i) => ({ ...i, balance: balance(i) })),
+    invoices: await (async () => {
+      const byEnrollment = new Map(enr.map((e) => [e.id, e.studentId]));
+      const studentIds = invoices
+        .filter((i) => i.reconcileHistorical)
+        .map((i) => byEnrollment.get(i.enrollmentId))
+        .filter((id): id is string => Boolean(id));
+      const credits = await historicalSchoolCredits(db, u.orgId, year.id, studentIds);
+      return invoices.map((i) => {
+        const historicalCredit = appliedHistoricalCredit(
+          i,
+          credits.get(byEnrollment.get(i.enrollmentId) ?? "") ?? 0,
+        );
+        return { ...i, historicalCredit, balance: balance(i) - historicalCredit };
+      });
+    })(),
     tuition: await tuitionReport(u, year.id, schedules),
     expenses,
     transfers,

@@ -29,6 +29,11 @@ import {
   finance,
 } from "./access";
 import { average, balance } from "../../../packages/utils/school";
+import {
+  appliedHistoricalCredit,
+  historicalSchoolCredits,
+  schoolFeeCategories,
+} from "./receipt-balance";
 const str = z.string().trim().min(1).max(180),
   id = str,
   amount = z.coerce.number().int().positive().max(1000000000);
@@ -652,7 +657,8 @@ export class ActionsController {
     allow(u, "admin", "director", "accountant");
     const v = z
       .object({
-        invoiceId: id,
+        invoiceId: id.optional(),
+        enrollmentId: id.optional(),
         amount,
         payer: z.string().trim().min(1).max(120).optional(),
         advance: z.enum(["true", "false"]).optional(),
@@ -666,14 +672,18 @@ export class ActionsController {
         ]),
         requestKey: z.uuid(),
       })
+      .refine((value) => Boolean(value.invoiceId) !== Boolean(value.enrollmentId), {
+        message: "Sélectionnez un élève ou une facture",
+      })
       .parse(body);
     return atomic(async (t) => {
       const old = await t.payment.findUnique({
         where: { requestKey: v.requestKey, invoice: { enrollment: scope(u) } },
+        include: { invoice: { select: { enrollmentId: true } } },
       });
       if (old) {
         if (
-          old.invoiceId !== v.invoiceId ||
+          (v.invoiceId ? old.invoiceId !== v.invoiceId : old.invoice.enrollmentId !== v.enrollmentId) ||
           old.amount !== v.amount ||
           old.method !== v.method ||
           old.payer !== (v.payer ?? null)
@@ -681,9 +691,74 @@ export class ActionsController {
           invalid("Clé déjà utilisée");
         return old;
       }
+
+      // The receipt picker uses the enrollment, including dossiers imported
+      // before the validated fee schedule existed. Keep invoiceId compatibility.
+      let invoiceId = v.invoiceId;
+      if (!invoiceId) {
+        const enrollment = await t.enrollment.findFirstOrThrow({
+          where: {
+            id: v.enrollmentId,
+            active: true,
+            student: { archived: false },
+            classroom: { year: { orgId: u.orgId } },
+          },
+          include: { classroom: true, invoice: true },
+        });
+        if (enrollment.invoice) {
+          invoiceId = enrollment.invoice.id;
+        } else {
+          const sameYear = {
+            studentId: enrollment.studentId,
+            yearId: enrollment.yearId,
+            classroom: { year: { orgId: u.orgId } },
+          };
+          // A transfer or duplicate active enrollment must be reconciled
+          // explicitly rather than creating a second annual invoice.
+          const other = await t.enrollment.count({
+            where: {
+              ...sameYear,
+              id: { not: enrollment.id },
+              OR: [{ active: true }, { invoice: { isNot: null } }],
+            },
+          });
+          if (other) invalid("Vérifiez les inscriptions et factures de cet élève avant encaissement");
+          const schedule = await t.feeSchedule.findMany({
+            where: {
+              yearId: enrollment.yearId,
+              levelId: enrollment.classroom.levelId,
+              validated: true,
+              category: { in: schoolFeeCategories },
+            },
+            orderBy: [{ due: "asc" }, { id: "asc" }],
+          });
+          const total = schedule.reduce((sum, item) => sum + item.amount, 0);
+          if (total <= 0) invalid("Aucun tarif scolaire validé pour cet élève");
+          if (total > 2147483647) invalid("Total des échéances trop élevé");
+          const created = await t.invoice.create({
+            data: {
+              enrollmentId: enrollment.id,
+              amount: total,
+              reconcileHistorical: true,
+              due: schedule[0].due,
+              lines: {
+                create: schedule.map(({ title, category, amount, due }) => ({
+                  title,
+                  category,
+                  amount,
+                  due,
+                })),
+              },
+            },
+          });
+          invoiceId = created.id;
+          await audit(t, u, "facture.régularisation", created.id);
+        }
+      }
       const inv = await t.invoice.findUniqueOrThrow({
-        where: { id: v.invoiceId, enrollment: scope(u) },
+        where: { id: invoiceId, enrollment: scope(u) },
         include: {
+          enrollment: { select: { studentId: true, yearId: true } },
           payments: true,
           lines: {
             orderBy: [{ due: "asc" }, { id: "asc" }],
@@ -691,13 +766,22 @@ export class ActionsController {
           },
         },
       });
-      const due = Math.max(0, balance(inv));
+      const credits = inv.reconcileHistorical
+        ? await historicalSchoolCredits(t, u.orgId, inv.enrollment.yearId, [
+            inv.enrollment.studentId,
+          ])
+        : new Map<string, number>();
+      const historical = appliedHistoricalCredit(
+        inv,
+        credits.get(inv.enrollment.studentId) ?? 0,
+      );
+      const due = Math.max(0, balance(inv) - historical);
       if (v.amount > due && v.advance !== "true")
         invalid("Le paiement dépasse le solde dû");
-      const { invoiceId, amount, payer, method, requestKey } = v;
+      const { amount, payer, method, requestKey } = v;
       const p = await t.payment.create({
         data: {
-          invoiceId,
+          invoiceId: inv.id,
           amount,
           payer,
           method,
@@ -711,13 +795,18 @@ export class ActionsController {
         inv.lines
           .flatMap((line) => line.allocations)
           .reduce((sum, entry) => sum + entry.amount, 0);
+      let historyRemaining = historical;
       for (const line of inv.lines) {
         if (!remaining) break;
+        const alreadyImported = schoolFeeCategories.includes(line.category)
+          ? Math.min(historyRemaining, line.amount)
+          : 0;
+        historyRemaining -= alreadyImported;
         const allocated = line.allocations.reduce(
           (sum, entry) => sum + entry.amount,
           0,
         );
-        const open = Math.max(0, line.amount - allocated);
+        const open = Math.max(0, line.amount - alreadyImported - allocated);
         const earlier = Math.min(open, Math.max(0, untracked));
         untracked -= earlier;
         const value = Math.min(remaining, open - earlier);

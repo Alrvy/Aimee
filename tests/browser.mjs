@@ -495,7 +495,15 @@ try {
   await button("Encaissements").click();
   await button("Nouvel encaissement").click();
   modal = page.getByRole("dialog");
-  await modal.getByLabel("Élève", { exact: true }).selectOption({ index: 1 });
+  const searchableStudent = workspace.enrollments.find((entry) =>
+    entry.active && !entry.student.archived &&
+    workspace.invoices.some((invoice) => invoice.enrollmentId === entry.id && invoice.balance >= 100),
+  );
+  assert.ok(searchableStudent);
+  await modal.getByRole("searchbox", { name: "Rechercher un élève" }).fill(searchableStudent.student.matricule);
+  const paymentSelect = modal.getByLabel("Élève", { exact: true });
+  assert.equal(await paymentSelect.locator("option").count(), 2);
+  await paymentSelect.selectOption(searchableStudent.id);
   await modal.getByLabel("Montant XOF").fill("100");
   await modal.getByLabel("Mode de paiement").selectOption("Wave");
   await confirm();

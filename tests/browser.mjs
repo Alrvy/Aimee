@@ -342,6 +342,10 @@ try {
     .filter({ hasText: "Salle 1" })
     .first()
     .waitFor();
+  assert.equal(await page.locator("button.lessonTile").count(), 0);
+  await switchRole("Direction");
+  await nav("Emploi du temps");
+  await page.getByLabel("Classe de l’emploi du temps").selectOption({ label: "Petite section A" });
   const editableLesson = page.locator("button.lessonTile").filter({ hasText: "Salle 1" }).first();
   await editableLesson.click();
   const lessonEditor = page.getByRole("dialog");

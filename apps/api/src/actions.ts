@@ -1122,6 +1122,135 @@ export class ActionsController {
       return t.timetable.create({ data: v });
     });
   }
+  @Post("timetable/:id/edit") async editLesson(
+    @Req() req: Request,
+    @Param("id") lessonId: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const v = z.object({
+      source: z.enum(["class", "assigned"]),
+      assignmentId: id.optional(),
+      subject: str,
+      room: z.string().trim().max(180).default(""),
+      day: z.coerce.number().int().min(1).max(7),
+      start: z.coerce.number().int().min(0).max(1439),
+      end: z.coerce.number().int().min(1).max(1440),
+    }).parse(body);
+    if (v.start >= v.end) invalid("Créneau invalide");
+    return atomic(async (t) => {
+      const orgScope = { year: { orgId: u.orgId } };
+      const slot = v.source === "class"
+        ? await t.classScheduleSlot.findFirstOrThrow({
+            where: { id: lessonId, kind: "course", classroom: orgScope },
+            include: { classroom: true },
+          })
+        : null;
+      const existing = v.source === "assigned"
+        ? await t.timetable.findFirstOrThrow({
+            where: { id: lessonId, assignment: { classroom: orgScope } },
+            include: { assignment: { include: { classroom: true } } },
+          })
+        : null;
+      const classroom = slot?.classroom ?? existing?.assignment.classroom;
+      if (!classroom) invalid("Cours inaccessible");
+      const assignment = v.assignmentId
+        ? await t.teachingAssignment.findFirstOrThrow({
+            where: { id: v.assignmentId, classId: classroom.id, classroom: orgScope },
+          })
+        : null;
+      if (existing && !assignment) invalid("Sélectionnez un enseignant affecté");
+      if (!assignment && v.room) invalid("Sélectionnez un enseignant pour renseigner la salle");
+
+      const teacherWhere = { orgId: u.orgId, active: true, deletedAt: null, role: "teacher" };
+      const titulars = assignment ? [] : await t.teachingAssignment.findMany({
+        where: { classId: classroom.id, teacher: teacherWhere },
+        distinct: ["teacherId"],
+        select: { teacherId: true },
+      });
+      const teacherId = assignment?.teacherId ?? (titulars.length === 1 ? titulars[0].teacherId : undefined);
+      const time = { day: v.day, start: { lt: v.end }, end: { gt: v.start } };
+      if (await t.timetable.count({
+        where: {
+          ...time,
+          ...(existing ? { id: { not: existing.id } } : {}),
+          assignment: { classroom: { yearId: classroom.yearId, ...orgScope } },
+          OR: [
+            { assignment: { classId: classroom.id } },
+            ...(teacherId ? [{ assignment: { teacherId } }] : []),
+            ...(v.room ? [{ room: { equals: v.room, mode: "insensitive" as const } }] : []),
+          ],
+        },
+      })) invalid("Ce créneau est déjà occupé (classe, enseignant ou salle)");
+      if (await t.classScheduleSlot.count({
+        where: {
+          ...time,
+          ...(slot ? { id: { not: slot.id } } : {}),
+          classId: classroom.id,
+        },
+      })) invalid("Ce créneau est déjà occupé dans l’emploi du temps de la classe");
+      // An imported lesson with a unique active titular also reserves that
+      // teacher, even before it has been converted to a regular lesson.
+      if (teacherId && await t.classScheduleSlot.count({
+        where: {
+          ...time,
+          kind: "course",
+          classId: { not: classroom.id },
+          classroom: {
+            yearId: classroom.yearId,
+            ...orgScope,
+            assignments: {
+              some: { teacherId, teacher: teacherWhere },
+              none: { teacherId: { not: teacherId }, teacher: teacherWhere },
+            },
+          },
+        },
+      })) invalid("Cet enseignant a déjà un cours à cette heure");
+
+      const fields = { subject: v.subject, day: v.day, start: v.start, end: v.end };
+      if (existing && assignment) {
+        const result = await t.timetable.update({
+          where: { id: existing.id },
+          data: { ...fields, assignmentId: assignment.id, room: v.room },
+        });
+        await audit(t, u, "cours.modification", result.id);
+        return result;
+      }
+      if (!slot) invalid("Cours inaccessible");
+      if (assignment) {
+        const result = await t.timetable.create({
+          data: { ...fields, id: slot.id, assignmentId: assignment.id, room: v.room },
+        });
+        await t.classScheduleSlot.delete({ where: { id: slot.id } });
+        await audit(t, u, "cours.modification", result.id);
+        return result;
+      }
+      const result = await t.classScheduleSlot.update({ where: { id: slot.id }, data: fields });
+      await audit(t, u, "cours.modification", result.id);
+      return result;
+    });
+  }
+  @Post("timetable/:id/delete") async deleteLesson(
+    @Req() req: Request,
+    @Param("id") lessonId: string,
+    @Body() body: unknown,
+  ) {
+    const u = await actor(req);
+    allow(u, "admin", "director");
+    const { source } = z.object({ source: z.enum(["class", "assigned"]) }).parse(body);
+    return atomic(async (t) => {
+      const removed = source === "class"
+        ? await t.classScheduleSlot.deleteMany({
+            where: { id: lessonId, kind: "course", classroom: { year: { orgId: u.orgId } } },
+          })
+        : await t.timetable.deleteMany({
+            where: { id: lessonId, assignment: { classroom: { year: { orgId: u.orgId } } } },
+          });
+      if (removed.count !== 1) invalid("Cours inaccessible ou déjà supprimé");
+      return audit(t, u, "cours.suppression", lessonId);
+    });
+  }
   @Post("homework") async homework(@Req() req: Request, @Body() body: unknown) {
     const u = await actor(req);
     allow(u, "teacher", "admin", "director");

@@ -712,11 +712,29 @@ function Editor({
   } = useForm<Record<string, string>>();
   const [err, setErr] = useState("");
   const [optionSearch, setOptionSearch] = useState<Record<string, string>>({});
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  async function removeRecord() {
+    if (!spec.remove || removing || isSubmitting) return;
+    if (!confirmRemoval) {
+      setConfirmRemoval(true);
+      return;
+    }
+    setRemoving(true);
+    setErr("");
+    try {
+      await save(spec.remove.path, spec.remove.data);
+      close();
+    } catch (e) {
+      setErr((e as Error).message);
+      setRemoving(false);
+    }
+  }
   return (
     <Dialog.Root
       open
       onOpenChange={(o) => {
-        if (!o && !isSubmitting) close();
+        if (!o && !isSubmitting && !removing) close();
       }}
     >
       <Dialog.Portal>
@@ -728,6 +746,7 @@ function Editor({
           />
           <form
             onSubmit={handleSubmit(async (values) => {
+              if (removing || confirmRemoval) return;
               const data: Record<string, unknown> = { ...spec.defaults };
               for (const f of spec.fields) {
                 const v = values[f.name];
@@ -825,11 +844,31 @@ function Editor({
                 {err}
               </p>
             )}
+            {confirmRemoval && spec.remove && (
+              <p className="error" role="alert">{spec.remove.description}</p>
+            )}
             <div className="modalFoot">
-              <button type="button" className="softBtn" onClick={close}>
+              {spec.remove && (
+                <button
+                  type="button"
+                  className="lessonDelete"
+                  onClick={removeRecord}
+                  disabled={isSubmitting || removing}
+                >
+                  {removing ? "…" : confirmRemoval
+                    ? (en ? "Confirm deletion" : "Confirmer la suppression")
+                    : (en ? "Delete" : "Supprimer")}
+                </button>
+              )}
+              <button
+                type="button"
+                className="softBtn"
+                disabled={removing || isSubmitting}
+                onClick={() => confirmRemoval ? setConfirmRemoval(false) : close()}
+              >
                 {en ? "Cancel" : "Annuler"}
               </button>
-              <button className="primary" disabled={isSubmitting}>
+              <button className="primary" disabled={isSubmitting || removing || confirmRemoval}>
                 {isSubmitting ? "…" : en ? "Confirm" : "Confirmer"}
               </button>
             </div>

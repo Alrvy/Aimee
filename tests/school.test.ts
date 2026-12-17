@@ -1448,5 +1448,26 @@ test("recette sur PostgreSQL", async (t) => {
     const updated: Workspace = await success(admin, "workspace?year=" + year.id);
     assert.ok(updated.lessons.some((l) => l.id === planned.id && l.assignmentId === assignment.id));
     assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57-1);
+
+    const edit = { ...lesson, source: "assigned", subject: "Sport" };
+    assert.equal((await call(tea, "timetable/" + planned.id + "/edit", edit)).status, 403);
+    assert.equal((await call(dir, "timetable/" + planned.id + "/edit", { ...edit, start: 525, end: 555 })).status, 400);
+    const edited = await success(dir, "timetable/" + planned.id + "/edit", edit);
+    assert.equal(edited.id, planned.id);
+    assert.equal(edited.subject, "Sport");
+    const imported = updated.lessons.find((l) => l.classId === second.id && l.kind === "course" && l.assignmentId === null)!;
+    const importedEdit = {
+      source: "class", subject: "Lecture corrigée", day: imported.day,
+      start: imported.start, end: imported.end,
+    };
+    await success(admin, "timetable/" + imported.id + "/edit", importedEdit);
+    assert.equal((await db.classScheduleSlot.findUniqueOrThrow({ where: { id: imported.id } })).subject, "Lecture corrigée");
+    const pause = updated.lessons.find((l) => l.classId === second.id && l.kind === "break")!;
+    assert.equal((await call(admin, "timetable/" + pause.id + "/delete", { source: "class" })).ok, false);
+    assert.equal((await call(tea, "timetable/" + imported.id + "/delete", { source: "class" })).status, 403);
+    await success(admin, "timetable/" + imported.id + "/delete", { source: "class" });
+    assert.equal(await db.classScheduleSlot.count({ where: { id: imported.id } }), 0);
+    await success(dir, "timetable/" + planned.id + "/delete", { source: "assigned" });
+    assert.equal(await db.timetable.count({ where: { id: planned.id } }), 0);
   });
 });

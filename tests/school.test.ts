@@ -1443,6 +1443,39 @@ test("recette sur PostgreSQL", async (t) => {
     assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(4)! } }), 55);
     assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(6)! } }), 59);
     assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(5)! } }), 0);
+    const fifthClassId = extraClasses.get(5)!;
+    const fifthSql = await readFile("prisma/migrations/202612170004_aimee_primary_timetable_5/migration.sql", "utf8");
+    const fifthInsert = fifthSql.slice(fifthSql.indexOf("WITH source_slots"));
+    await db.$executeRawUnsafe(fifthInsert);
+    await db.$executeRawUnsafe(fifthInsert);
+    const fifthSlots = await db.classScheduleSlot.findMany({ where: { classId: fifthClassId }, orderBy: [{ day: "asc" }, { start: "asc" }] });
+    assert.equal(fifthSlots.length, 36);
+    assert.equal(fifthSlots.filter((s) => s.kind === "course").length, 31);
+    assert.equal(fifthSlots.filter((s) => s.kind === "break").length, 5);
+    assert.ok(fifthSlots.some((s) => s.day === 4 && s.subject === "Dictée de contrôle" && s.start === 480 && s.end === 540));
+    assert.ok(fifthSlots.some((s) => s.day === 1 && s.subject === "Devoir de numération" && s.start === 585 && s.end === 600));
+    assert.ok(fifthSlots.some((s) => s.day === 2 && s.subject === "Informatique" && s.start === 870 && s.end === 930));
+    assert.ok(!fifthSlots.some((s) => s.day === 5 && s.start === 585));
+    for (let i = 1; i < fifthSlots.length; i++) {
+      const before = fifthSlots[i - 1], after = fifthSlots[i];
+      assert.ok(before.day !== after.day || before.end <= after.start);
+    }
+    const fifthWorkspace: Workspace = await success(admin, "workspace?year=" + year.id);
+    const fifthCourse = fifthWorkspace.lessons.find((l) => l.classId === fifthClassId && l.subject === "Rédaction")!;
+    assert.ok(fifthCourse);
+    await success(admin, "timetable/" + fifthCourse.id + "/edit", {
+      source: "class", subject: "Rédaction corrigée", day: fifthCourse.day, start: fifthCourse.start, end: fifthCourse.end,
+    });
+    await db.$executeRawUnsafe(fifthInsert);
+    assert.equal((await db.classScheduleSlot.findUniqueOrThrow({ where: { id: fifthCourse.id } })).subject, "Rédaction corrigée");
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: fifthClassId } }), 36);
+    await success(admin, "timetable/" + fifthCourse.id + "/edit", {
+      source: "class", subject: "Rédaction", day: fifthCourse.day, start: fifthCourse.start, end: fifthCourse.end,
+    });
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(3)! } }), 50);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(4)! } }), 55);
+    assert.equal(await db.classScheduleSlot.count({ where: { classId: extraClasses.get(6)! } }), 59);
+
     assert.equal(await db.classScheduleSlot.count({ where: { classId: first.id } }), 57);
     assert.equal(await db.classScheduleSlot.count({ where: { classId: second.id } }), 55);
     assert.ok(await db.classScheduleSlot.findFirst({ where: { classId: extraClasses.get(3)!, day: 2, subject: "ECM", start: 480, end: 520 } }));

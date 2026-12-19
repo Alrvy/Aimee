@@ -659,6 +659,7 @@ export class ActionsController {
       .object({
         invoiceId: id.optional(),
         enrollmentId: id.optional(),
+        mealLineId: id.optional(),
         amount,
         payer: z.string().trim().min(1).max(120).optional(),
         advance: z.enum(["true", "false"]).optional(),
@@ -672,18 +673,32 @@ export class ActionsController {
         ]),
         requestKey: z.uuid(),
       })
-      .refine((value) => Boolean(value.invoiceId) !== Boolean(value.enrollmentId), {
-        message: "Sélectionnez un élève ou une facture",
-      })
+      .refine(
+        (value) => Boolean(value.invoiceId) !== Boolean(value.enrollmentId),
+        {
+          message: "Sélectionnez un élève ou une facture",
+        },
+      )
       .parse(body);
     return atomic(async (t) => {
       const old = await t.payment.findUnique({
         where: { requestKey: v.requestKey, invoice: { enrollment: scope(u) } },
-        include: { invoice: { select: { enrollmentId: true } } },
+        include: {
+          invoice: { select: { enrollmentId: true } },
+          allocations: true,
+        },
       });
       if (old) {
         if (
-          (v.invoiceId ? old.invoiceId !== v.invoiceId : old.invoice.enrollmentId !== v.enrollmentId) ||
+          (v.invoiceId
+            ? old.invoiceId !== v.invoiceId
+            : old.invoice.enrollmentId !== v.enrollmentId) ||
+          (v.mealLineId &&
+            !old.allocations.some(
+              (allocation) =>
+                allocation.invoiceLineId === v.mealLineId &&
+                allocation.amount === v.amount,
+            )) ||
           old.amount !== v.amount ||
           old.method !== v.method ||
           old.payer !== (v.payer ?? null)
@@ -722,7 +737,10 @@ export class ActionsController {
               OR: [{ active: true }, { invoice: { isNot: null } }],
             },
           });
-          if (other) invalid("Vérifiez les inscriptions et factures de cet élève avant encaissement");
+          if (other)
+            invalid(
+              "Vérifiez les inscriptions et factures de cet élève avant encaissement",
+            );
           const schedule = await t.feeSchedule.findMany({
             where: {
               yearId: enrollment.yearId,
@@ -776,6 +794,20 @@ export class ActionsController {
         credits.get(inv.enrollment.studentId) ?? 0,
       );
       const due = Math.max(0, balance(inv) - historical);
+      const mealLine = v.mealLineId
+        ? inv.lines.find(
+            (line) => line.id === v.mealLineId && line.category === "cantine",
+          )
+        : undefined;
+      if (v.mealLineId) {
+        if (!mealLine) invalid("Échéance de cantine inaccessible");
+        const paid = mealLine.allocations.reduce(
+          (sum, allocation) => sum + allocation.amount,
+          0,
+        );
+        if (v.amount > Math.min(due, mealLine.amount - paid))
+          invalid("Le paiement dépasse le solde de cantine");
+      }
       if (v.amount > due && v.advance !== "true")
         invalid("Le paiement dépasse le solde dû");
       const { amount, payer, method, requestKey } = v;
@@ -796,7 +828,7 @@ export class ActionsController {
           .flatMap((line) => line.allocations)
           .reduce((sum, entry) => sum + entry.amount, 0);
       let historyRemaining = historical;
-      for (const line of inv.lines) {
+      for (const line of mealLine ? [mealLine] : inv.lines) {
         if (!remaining) break;
         const alreadyImported = schoolFeeCategories.includes(line.category)
           ? Math.min(historyRemaining, line.amount)
@@ -807,7 +839,7 @@ export class ActionsController {
           0,
         );
         const open = Math.max(0, line.amount - alreadyImported - allocated);
-        const earlier = Math.min(open, Math.max(0, untracked));
+        const earlier = mealLine ? 0 : Math.min(open, Math.max(0, untracked));
         untracked -= earlier;
         const value = Math.min(remaining, open - earlier);
         if (!value) continue;

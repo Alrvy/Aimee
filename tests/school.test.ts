@@ -490,6 +490,19 @@ test("recette sur PostgreSQL", async (t) => {
         ).amount,
         500,
       );
+      const mealPayment = {
+        invoiceId: (await db.invoice.findUniqueOrThrow({ where: { enrollmentId: without.id } })).id,
+        mealLineId: service.invoiceLineId,
+        amount: 200,
+        method: "Wave",
+        requestKey: randomUUID(),
+      };
+      const paidMeals = await success(cookie, "payments", mealPayment);
+      assert.equal((await success(cookie, "payments", mealPayment)).id, paidMeals.id);
+      assert.equal((await db.paymentAllocation.findFirstOrThrow({ where: { paymentId: paidMeals.id } })).invoiceLineId, service.invoiceLineId);
+      assert.equal((await call(cookie, "payments", { ...mealPayment, amount: 301, requestKey: randomUUID() })).status, 400);
+      await success(cookie, "payments/" + paidMeals.id + "/reverse", {});
+      assert.equal((await call(cookie, "documents/export/meals?format=xlsx")).status, 200);
       await success(cookie, "finance/services/" + service.id + "/fulfil", {});
       assert.ok(
         (await view(cookie)).services.find((s) => s.id === service.id)

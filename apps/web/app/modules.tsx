@@ -85,6 +85,7 @@ export function Modules({ section: s }: { section: Section }) {
     selectedFinanceView === "tuition" && !d.tuition
       ? "overview"
       : selectedFinanceView;
+  const [mealSearch, setMealSearch] = useState("");
   const [paymentView, setPaymentView] = useState<"live" | "imported" | null>(
     null,
   );
@@ -1259,6 +1260,47 @@ export function Modules({ section: s }: { section: Section }) {
           )}
         </small>
       ));
+    const meals = financeView === "meals";
+    const serviceCategory = meals ? "cantine" : "livres";
+    const approvedServices = d.schedules.filter(
+      (fee) => fee.validated && fee.category === serviceCategory,
+    );
+    const mealHistory = importedPayments.filter(
+      (payment) => payment.category === "cantine",
+    );
+    const normalize = (value: string) =>
+      value
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase();
+    const serviceTerms = normalize(mealSearch)
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const serviceRows = d.services
+      .filter((entry) => entry.invoiceLine.category === serviceCategory)
+      .flatMap((entry) => {
+        const enrollment = d.enrollments.find(
+          (item) => item.id === entry.enrollmentId,
+        );
+        if (!enrollment) return [];
+        const name = normalize(
+          who(entry.enrollmentId) + " " + enrollment.student.matricule,
+        );
+        if (meals && !serviceTerms.every((term) => name.includes(term)))
+          return [];
+        const paid = entry.invoiceLine.allocations.reduce(
+          (sum, allocation) => sum + allocation.amount,
+          0,
+        );
+        return [
+          {
+            entry,
+            paid,
+            remaining: Math.max(0, entry.invoiceLine.amount - paid),
+          },
+        ];
+      });
     const financeTabs: [FinanceView, string][] = [
       ["overview", t("Vue d’ensemble", "Overview")],
       ...(tuition
@@ -1272,6 +1314,7 @@ export function Modules({ section: s }: { section: Section }) {
       ["payments", t("Encaissements", "Payments")],
       ["expenses", t("Dépenses", "Expenses")],
       ["cash", t("Caisse et salaires", "Cash and salaries")],
+      ["meals", t("Cantine", "Meals")],
       ["fees", t("Frais et services", "Fees and services")],
     ];
     if (cash) financeTabs.push(["history", t("Historique", "History")]);
@@ -1516,79 +1559,171 @@ export function Modules({ section: s }: { section: Section }) {
                 )
               : null,
           )}
+        {!family && meals && (
+          <>
+            <ExtraPanels section="finance" financeView="meals" />
+            <div className="summaryNums">
+              {[
+                [
+                  t("Facturé en cantine", "Meals billed"),
+                  serviceRows.reduce(
+                    (sum, { entry }) => sum + entry.invoiceLine.amount,
+                    0,
+                  ),
+                ],
+                [
+                  t("Réglé sur les échéances", "Paid against instalments"),
+                  serviceRows.reduce((sum, row) => sum + row.paid, 0),
+                ],
+                [
+                  t("Reste sur les échéances", "Outstanding on instalments"),
+                  serviceRows.reduce((sum, row) => sum + row.remaining, 0),
+                ],
+                [
+                  t("Règlements Excel", "Excel payments"),
+                  mealHistory.reduce((sum, row) => sum + row.amount, 0),
+                ],
+              ].map(([label, amount]) => (
+                <div key={label}>
+                  <small>{label}</small>
+                  <strong>{money(Number(amount))}</strong>
+                </div>
+              ))}
+            </div>
+            <div className="filters">
+              <input
+                type="search"
+                aria-label={t(
+                  "Rechercher une échéance de cantine",
+                  "Search meal instalments",
+                )}
+                placeholder={t(
+                  "Nom, prénom, matricule ou classe",
+                  "Name, student number or class",
+                )}
+                value={mealSearch}
+                onChange={(event) => setMealSearch(event.target.value)}
+              />
+            </div>
+          </>
+        )}
         {!family &&
-          financeView === "fees" &&
-          role !== "parent" &&
+          (meals || financeView === "fees") &&
           panel(
-            t("Cantine et livres", "Meals and books"),
+            meals
+              ? t(
+                  "Échéances de cantine par élève",
+                  "Meal instalments by student",
+                )
+              : t("Livres scolaires", "School books"),
             financeTable(
               [
                 t("Élève", "Student"),
                 t("Service", "Service"),
                 t("Échéance", "Due date"),
                 t("Montant", "Amount"),
-                t("Affecté", "Allocated"),
-                t("Attribution", "Fulfilment"),
+                t("Réglé", "Paid"),
+                ...(meals
+                  ? [t("Reste", "Outstanding"), t("Action", "Action")]
+                  : [t("Attribution", "Fulfilment")]),
               ],
-              d.services.map((entry) => [
+              serviceRows.map(({ entry, paid, remaining }) => [
                 who(entry.enrollmentId),
                 entry.invoiceLine.title,
                 entry.invoiceLine.due.slice(0, 10),
                 money(entry.invoiceLine.amount),
-                money(
-                  entry.invoiceLine.allocations.reduce(
-                    (sum, allocation) => sum + allocation.amount,
-                    0,
-                  ),
-                ),
-                entry.fulfilledAt?.slice(0, 10) ||
-                  (cash
-                    ? actBtn(
-                        t("Confirmer la remise", "Confirm fulfilment"),
-                        "finance/services/" + entry.id + "/fulfil",
-                        [],
-                        {},
-                        true,
-                      )
-                    : "—"),
+                money(paid),
+                ...(meals
+                  ? [
+                      money(remaining),
+                      canRecordPayment && remaining > 0
+                        ? actBtn(
+                            t("Encaisser la cantine", "Record meal payment"),
+                            "payments",
+                            paymentFields
+                              .filter((field) => field.name !== "advance")
+                              .map((field) =>
+                                field.name === "amount"
+                                  ? { ...field, max: remaining }
+                                  : field,
+                              ),
+                            {
+                              invoiceId: entry.invoiceLine.invoiceId,
+                              mealLineId: entry.invoiceLine.id,
+                              requestKey: crypto.randomUUID(),
+                            },
+                            true,
+                          )
+                        : "—",
+                    ]
+                  : [
+                      entry.fulfilledAt?.slice(0, 10) ||
+                        (cash
+                          ? actBtn(
+                              t("Confirmer la remise", "Confirm fulfilment"),
+                              "finance/services/" + entry.id + "/fulfil",
+                              [],
+                              {},
+                              true,
+                            )
+                          : "—"),
+                    ]),
               ]),
             ),
             <div className="actions">
               {cash &&
-                d.schedules.some(
-                  (fee) =>
-                    fee.validated &&
-                    ["cantine", "livres"].includes(fee.category),
-                ) &&
+                approvedServices.length > 0 &&
                 actBtn(
-                  t("Attribuer un service", "Assign service"),
+                  meals
+                    ? t("Attribuer la cantine", "Assign meals")
+                    : t("Attribuer un livre", "Assign a book"),
                   "finance/services",
                   [
-                    student,
+                    {
+                      ...student,
+                      searchable: true,
+                      options: d.paymentStudents
+                        .filter(
+                          (entry) =>
+                            approvedServices.some(
+                              (fee) => fee.levelId === entry.classroom.levelId,
+                            ),
+                        )
+                        .map((entry) => [
+                          entry.id,
+                          entry.student.firstName + " " + entry.student.lastName + " · " + entry.classroom.name + " · " + entry.student.matricule,
+                        ]),
+                    },
                     sel(
                       "scheduleId",
                       t("Tarif validé", "Approved fee"),
-                      d.schedules
-                        .filter(
-                          (fee) =>
-                            fee.validated &&
-                            ["cantine", "livres"].includes(fee.category),
-                        )
-                        .map((fee) => [
-                          fee.id,
-                          fee.title +
-                            " · " +
-                            (d.levels.find((level) => level.id === fee.levelId)
-                              ?.name ?? "") +
-                            " · " +
-                            fee.due.slice(0, 10),
-                        ]),
+                      approvedServices.map((fee) => [
+                        fee.id,
+                        fee.title +
+                          " · " +
+                          (d.levels.find((level) => level.id === fee.levelId)
+                            ?.name ?? "") +
+                          " · " +
+                          fee.due.slice(0, 10) +
+                          " · " +
+                          money(fee.amount),
+                      ]),
                     ),
                   ],
                 )}
-              {exp("services", "xlsx")}
+              {exp(meals ? "meals" : "books", "xlsx")}
             </div>,
           )}
+        {!family && meals && (
+          <>
+            {mealHistory.length > 0 && (
+              <p className="importedPaymentsNote">
+                {t("Les règlements Excel sont consultables ci-dessous. Ils ne sont pas affectés automatiquement aux nouvelles échéances.", "Excel payments are listed below and are not automatically allocated to new instalments.")}
+              </p>
+            )}
+            <ImportedPayments payments={mealHistory} filteredByPeriod={!!selectedPeriod} />
+          </>
+        )}
         {(family || financeView === "cash") &&
           (cash || d.transfers.length > 0) &&
           panel(
@@ -1625,7 +1760,7 @@ export function Modules({ section: s }: { section: Section }) {
               : null,
           )}
         {!family && financeView !== "overview" && (
-          <ExtraPanels section="finance" financeView={financeView} />
+          !meals && <ExtraPanels section="finance" financeView={financeView} />
         )}
       </>
     );

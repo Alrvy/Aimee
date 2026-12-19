@@ -17,6 +17,7 @@ export type FinanceView =
   | "expenses"
   | "cash"
   | "fees"
+  | "meals"
   | "history";
 export type SettingsView = "school" | "calendar" | "levels" | "grading";
 
@@ -387,25 +388,35 @@ export function ExtraPanels({
           />
         </section>
       )}
-      {((section === "finance" && financeView === "fees") ||
+      {((section === "finance" &&
+        (financeView === "fees" || financeView === "meals")) ||
         section === "familyFees") && (
         <section className="panel modulePanel">
           <div className="panelHead">
-            <h3>{t("Échéancier des frais", "Fee instalments")}</h3>
+            <h3>
+              {financeView === "meals"
+                ? t("Tarifs de cantine", "Meal fees")
+                : t("Échéancier des frais", "Fee instalments")}
+            </h3>
             {["admin", "director", "accountant"].includes(role) &&
               button(
-                t("Configurer des frais", "Configure fees"),
+                financeView === "meals"
+                  ? t("Ajouter un tarif de cantine", "Add a meal fee")
+                  : t("Configurer des frais", "Configure fees"),
                 "finance/schedules",
                 [
                   sel("levelId", t("Niveau", "Grade level"), pair(d.levels)),
                   { name: "title", label: t("Type de frais", "Fee type") },
                   { name: "amount", label: "FCFA", type: "number", min: 0 },
-                  sel("category", t("Catégorie", "Category"), [
-                    ["inscription", "Inscription"],
-                    ["scolarite", "Scolarité"],
-                    ["cantine", "Cantine"],
-                    ["livres", "Livres"],
-                  ]),
+                  ...(financeView === "meals"
+                    ? []
+                    : [
+                        sel("category", t("Catégorie", "Category"), [
+                          ["inscription", "Inscription"],
+                          ["scolarite", "Scolarité"],
+                          ["livres", "Livres"],
+                        ]),
+                      ]),
                   sel("validated", t("État du tarif", "Fee status"), [
                     ["false", t("Brouillon", "Draft")],
                     ["true", t("Validé", "Approved")],
@@ -416,7 +427,10 @@ export function ExtraPanels({
                     type: "date",
                   },
                 ],
-                { yearId: d.year.id },
+                {
+                  yearId: d.year.id,
+                  ...(financeView === "meals" ? { category: "cantine" } : {}),
+                },
               )}
           </div>
           <Table
@@ -425,6 +439,7 @@ export function ExtraPanels({
               t("Frais", "Fee"),
               t("Échéance", "Due date"),
               "XOF",
+              ...(financeView === "meals" ? [t("État", "Status")] : []),
             ]}
             pageSize={section === "finance" ? 6 : undefined}
             rows={
@@ -437,13 +452,26 @@ export function ExtraPanels({
                       l.amount,
                     ]),
                   )
-                : d.schedules.map((l) => [
-                    l.title +
-                      " · " +
-                      d.levels.find((g) => g.id === l.levelId)?.name,
-                    l.due.slice(0, 10),
-                    l.amount,
-                  ])
+                : d.schedules
+                    .filter(
+                      (fee) =>
+                        (fee.category === "cantine") ===
+                        (financeView === "meals"),
+                    )
+                    .map((l) => [
+                      l.title +
+                        " · " +
+                        d.levels.find((g) => g.id === l.levelId)?.name,
+                      l.due.slice(0, 10),
+                      l.amount,
+                      ...(financeView === "meals"
+                        ? [
+                            l.validated
+                              ? t("Validé", "Approved")
+                              : t("Brouillon", "Draft"),
+                          ]
+                        : []),
+                    ])
             }
           />
         </section>

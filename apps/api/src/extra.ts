@@ -219,6 +219,14 @@ export class ExtraController {
         due: new Date(v.due),
         validated: v.validated === "true",
       };
+      const existing = await t.feeSchedule.findUnique({
+        where: {
+          levelId_yearId_title: { levelId: v.levelId, yearId: v.yearId, title: v.title },
+        },
+      });
+      if (existing && existing.category !== v.category &&
+          (existing.category === "cantine" || v.category === "cantine"))
+        throw new BadRequestException("Ce nom de tarif est déjà utilisé dans une autre catégorie");
       const f = await t.feeSchedule.upsert({
         where: {
           levelId_yearId_title: {

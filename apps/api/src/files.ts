@@ -35,7 +35,7 @@ export class FilesController {
     @Query("class") classId?: string,
   ) {
     const u = await actor(req);
-    if (!["finance", "students", "services"].includes(kind))
+    if (!["finance", "students", "services", "meals", "books"].includes(kind))
       throw new NotFoundException();
     allow(u, ...(kind === "students" ? management : finance));
     const d = await schoolData(u, year, period);
@@ -56,7 +56,7 @@ export class FilesController {
                 i.balance,
               ]),
           ]
-        : kind === "services"
+        : ["services", "meals", "books"].includes(kind)
           ? [
               [
                 "Matricule",
@@ -70,7 +70,13 @@ export class FilesController {
                 const enrollment = admissions.find(
                   (e) => e.id === entry.enrollmentId,
                 );
-                if (!enrollment) return [];
+                if (
+                  !enrollment ||
+                  (kind === "meals" &&
+                    entry.invoiceLine.category !== "cantine") ||
+                  (kind === "books" && entry.invoiceLine.category !== "livres")
+                )
+                  return [];
                 return [
                   [
                     enrollment.student.matricule,

@@ -80,7 +80,7 @@ export async function schoolData(
         select: {
           id: true,
           student: { select: { firstName: true, lastName: true, matricule: true } },
-          classroom: { select: { name: true } },
+          classroom: { select: { name: true, levelId: true } },
         },
         orderBy: [
           { student: { lastName: "asc" } },
